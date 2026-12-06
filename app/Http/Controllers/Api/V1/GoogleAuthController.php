@@ -40,7 +40,8 @@ class GoogleAuthController extends Controller
     /** GET /api/auth/providers — the sign-in providers that are set up. */
     public function providers(): JsonResponse
     {
-        return response()->json(['google' => self::enabled()]);
+        // register: whether people may make their own account (not in the single edition).
+        return response()->json(['google' => self::enabled(), 'register' => ! Customers::single(), 'single' => Customers::single()]);
     }
 
     /** GET /auth/google/redirect — off to Google's sign-in page. */
@@ -187,7 +188,7 @@ class GoogleAuthController extends Controller
 
         $user = User::where('email', $profile['email'])->first();
         if (! $user) {
-            if (! config('services.google.signup')) {
+            if (! config('services.google.signup') || Customers::single()) {
                 return __('There is no account for :email. Ask an administrator to add you.', ['email' => $profile['email']]);
             }
             $user = User::startAccount([

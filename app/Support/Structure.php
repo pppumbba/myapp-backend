@@ -26,7 +26,7 @@ use Throwable;
 class Structure
 {
     /** The kinds of column a structure param can be. */
-    public const TYPES = ['string', 'text', 'integer', 'decimal', 'date', 'datetime', 'boolean'];
+    public const TYPES = ['string', 'text', 'integer', 'decimal', 'date', 'datetime', 'time', 'boolean'];
 
     /** Columns every structure table has, made by apply() itself. */
     private const OWN = ['id', 'created_at', 'updated_at'];
@@ -279,6 +279,7 @@ class Structure
             'decimal' => $t->decimal($name, 20, 6),
             'date' => $t->date($name),
             'datetime' => $t->dateTime($name),
+            'time' => $t->time($name),
             'boolean' => $t->boolean($name),
             'text' => $t->text($name),
             default => $t->string($name, $spec['length'] ?? 255),

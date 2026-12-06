@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AccessController;
+use App\Http\Controllers\Api\V1\AccessListController;
 use App\Http\Controllers\Api\V1\AppImageController;
+use App\Http\Controllers\Api\V1\AssistantController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\AvatarController;
 use App\Http\Controllers\Api\V1\ChartController;
@@ -56,6 +58,7 @@ use App\Http\Controllers\Api\V1\RoleController;
 use App\Http\Controllers\Api\V1\RoleWorkspaceController;
 use App\Http\Controllers\Api\V1\ScheduleController;
 use App\Http\Controllers\Api\V1\ScreenController;
+use App\Http\Controllers\Api\V1\ScriptRunController;
 use App\Http\Controllers\Api\V1\SessionValueController;
 use App\Http\Controllers\Api\V1\SiteController;
 use App\Http\Controllers\Api\V1\SiteDeskController;
@@ -70,7 +73,9 @@ use App\Http\Controllers\Api\V1\WorkflowController;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
-Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:register');
+Route::post('/register', [AuthController::class, 'register'])->middleware(['multi', 'throttle:register']);
+// The link in a set-password email: sets the password and signs in.
+Route::post('/set-password', [AuthController::class, 'setPassword'])->middleware('throttle:login');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 Route::get('/auth/providers', [GoogleAuthController::class, 'providers']);
 Route::post('/auth/google/exchange', [GoogleAuthController::class, 'exchange'])->middleware('throttle:login');
@@ -94,8 +99,8 @@ Route::middleware(['auth:sanctum', 'customer:optional'])->group(function () {
     Route::put('/user/preferences', [ProfileController::class, 'preferences']);
     Route::post('/user/avatar', [AvatarController::class, 'store'])->middleware('throttle:20,1');
     Route::delete('/user/avatar', [AvatarController::class, 'destroy']);
-    Route::post('/customers', [CustomerController::class, 'store'])->middleware('throttle:customers');
-    Route::post('/customers/join', [CustomerController::class, 'join'])->middleware('throttle:customers-join');
+    Route::post('/customers', [CustomerController::class, 'store'])->middleware(['multi', 'throttle:customers']);
+    Route::post('/customers/join', [CustomerController::class, 'join'])->middleware(['multi', 'throttle:customers-join']);
     Route::post('/customers/{customer}/use', [CustomerController::class, 'use'])->whereNumber('customer');
     Route::get('/me/customers', [CustomerController::class, 'mine']);
     Route::delete('/me/customers/{customer}', [CustomerController::class, 'leave'])->whereNumber('customer');
@@ -192,7 +197,7 @@ Route::middleware(['auth:sanctum', 'customer'])->group(function () {
     // The current customer's people and invite codes (its admins).
     Route::delete('/customer/members/{user}', [CustomerController::class, 'removeMember'])->whereNumber('user');
     Route::get('/customer/invites', [CustomerInviteController::class, 'index']);
-    Route::post('/customer/invites', [CustomerInviteController::class, 'store']);
+    Route::post('/customer/invites', [CustomerInviteController::class, 'store'])->middleware('multi');
     Route::post('/customer/invites/{invite}/revoke', [CustomerInviteController::class, 'revoke'])->whereNumber('invite');
 
     // The messenger (polled; see ChatController).
@@ -224,6 +229,9 @@ Route::middleware(['auth:sanctum', 'customer'])->group(function () {
     // A phone app's launcher icon (MobileController).
     Route::post('/metas/{meta}/mobile-icon', [MobileController::class, 'saveIcon'])->middleware('meta.version');
     Route::delete('/metas/{meta}/mobile-icon', [MobileController::class, 'deleteIcon'])->middleware('meta.version');
+    // The AI command chat: answers from the user's own data and offers buttons (AssistantController).
+    Route::post('/assistant/chat', [AssistantController::class, 'chat'])->middleware('throttle:20,1');
+
     // An app's picture on its tile and card (AppImageController).
     Route::post('/metas/{meta}/app-image', [AppImageController::class, 'store'])->middleware(['meta.version', 'throttle:20,1']);
     Route::delete('/metas/{meta}/app-image', [AppImageController::class, 'destroy'])->middleware('meta.version');
@@ -248,7 +256,17 @@ Route::middleware(['auth:sanctum', 'customer'])->group(function () {
     Route::get('/roles/{role}/log', [RoleWorkspaceController::class, 'log']);
     Route::get('/meta-tree', [RoleWorkspaceController::class, 'tree']);
     Route::get('/users', [UserController::class, 'index']);
+    // User management's lists across everything, and one person's workspace (AccessListController).
+    Route::get('/access/user-roles', [AccessListController::class, 'userRoles']);
+    Route::get('/access/meta-permissions', [AccessListController::class, 'metaPermissions']);
+    Route::get('/access/status-permissions', [AccessListController::class, 'statusPermissions']);
+    Route::get('/users/{user}/workspace', [AccessListController::class, 'user']);
+    Route::get('/access/workflows', [AccessListController::class, 'workflows']);
+    Route::get('/access/workflows/{meta}/workspace', [AccessListController::class, 'workflow']);
     Route::put('/users/{user}/roles', [UserController::class, 'roles']);
+    // Adding a person: their account here, roles, and an email to set their password.
+    Route::post('/users', [UserController::class, 'store'])->middleware('throttle:30,1');
+    Route::post('/users/{user}/password-link', [UserController::class, 'passwordLink'])->middleware('throttle:30,1');
     Route::get('/metas/{meta}/permissions', [PermissionController::class, 'meta']);
     Route::put('/metas/{meta}/permissions', [PermissionController::class, 'saveMeta'])->middleware('meta.version');
     Route::get('/workflows/{meta}/permissions', [PermissionController::class, 'workflow']);
@@ -428,6 +446,11 @@ $publicRoutes = function () {
 
     // The values a form opens with, from a get meta.
     Route::get('/metas/{meta}/fill', [MetaDataController::class, 'fill']);
+    // Form scripts' run(code, params, field): a get, form or stage query by code (ScriptRunController).
+    Route::post('/run', [ScriptRunController::class, 'run']);
+    // fill(code, filter, detail, map): a grid's rows by code; getConfig(code): the config tables.
+    Route::post('/run/rows', [ScriptRunController::class, 'rows']);
+    Route::get('/run/config', [ScriptRunController::class, 'config']);
     Route::post('/metas/{meta}/consolidate/{action}', [MetaDataController::class, 'consolidate']);
     Route::get('/metas/{meta}/chart', [ChartController::class, 'show']);
     Route::get('/metas/{meta}/page', [PageController::class, 'show']);

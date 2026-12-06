@@ -49,7 +49,7 @@ class QueryDesign
 
     public const OPERATORS = ['=', '<>', '<', '<=', '>', '>=', 'like', 'not_like', 'contains', 'starts', 'ends', 'in', 'not_in', 'between', 'not_between', 'null', 'not_null', 'exists', 'not_exists'];
 
-    public const DATA_TYPES = ['string', 'text', 'integer', 'decimal', 'boolean', 'date', 'datetime'];
+    public const DATA_TYPES = ['string', 'text', 'integer', 'decimal', 'boolean', 'date', 'datetime', 'time'];
 
     public const MAX_TABLES = 20;
 
@@ -1228,6 +1228,7 @@ class QueryDesign
             in_array($t, ['decimal', 'newdecimal', 'numeric', 'float', 'double', 'real', 'money'], true) => 'decimal',
             $t === 'date' => 'date',
             in_array($t, ['datetime', 'timestamp', 'timestamptz'], true) => 'datetime',
+            $t === 'time' => 'time',
             in_array($t, ['text', 'mediumtext', 'longtext', 'json', 'blob'], true) => 'text',
             default => 'string',
         };

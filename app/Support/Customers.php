@@ -20,6 +20,18 @@ class Customers
      *
      * @return list<array{id: int, code: string, name: string, is_admin: bool}>
      */
+    /** Whether this is the single edition (customers.single, APP_SINGLE): one customer, no signing up. */
+    public static function single(): bool
+    {
+        return (bool) config('customers.single');
+    }
+
+    /** The single edition's customer: the first one (customers.first_code), else the oldest. */
+    public static function only(): ?Customer
+    {
+        return Customer::where('code', config('customers.first_code'))->first() ?? Customer::orderBy('id')->first();
+    }
+
     public static function listFor(User $user): array
     {
         return $user->customers()->get()->map(fn (Customer $customer) => [
@@ -156,6 +168,11 @@ class Customers
      */
     public static function signedIn(User $user): array
     {
+        // The single edition has no customers to pick or make: someone not in it may not sign in.
+        if (self::single()) {
+            $only = self::only();
+            abort_unless($only && $user->isIn($only), 403, __('Your account has no access here. Ask your administrator.'));
+        }
         $customers = self::listFor($user);
         if (count($customers) === 1) {
             $customer = Customer::find($customers[0]['id']);

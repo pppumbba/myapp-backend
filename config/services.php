@@ -47,6 +47,12 @@ return [
     ],
 
     // Sign in with Google (GoogleAuthController); off until the client id and secret are set.
+    // The AI command chat (AssistantController): Claude, called from the server only.
+    'anthropic' => [
+        'key' => env('ANTHROPIC_API_KEY'),
+        'model' => env('ASSISTANT_MODEL', 'claude-opus-5-5'),
+    ],
+
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),

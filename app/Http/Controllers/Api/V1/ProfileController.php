@@ -50,6 +50,9 @@ class ProfileController extends Controller
         $data = $request->validate([
             'form_saved_notice' => ['sometimes', 'boolean'],
             'chat_sound' => ['sometimes', 'boolean'],
+            // How every date and time picker writes dates and times (frontend lib/dateFormat).
+            'date_format' => ['sometimes', 'in:auto,YYYY-MM-DD,DD/MM/YYYY,MM/DD/YYYY,DD.MM.YYYY'],
+            'time_format' => ['sometimes', 'in:auto,24h,12h'],
         ]);
 
         $user->update(['preferences' => [...$user->preferences ?? [], ...$data]]);

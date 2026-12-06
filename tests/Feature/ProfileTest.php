@@ -46,6 +46,19 @@ class ProfileTest extends TestCase
         $this->putJson('/api/user/preferences', ['form_saved_notice' => 'maybe'], $auth)->assertUnprocessable();
     }
 
+    public function test_date_and_time_formats_take_only_the_listed_choices(): void
+    {
+        $auth = $this->signIn(User::factory()->create());
+
+        $this->putJson('/api/user/preferences', ['date_format' => 'DD/MM/YYYY', 'time_format' => '24h'], $auth)
+            ->assertOk()
+            ->assertJsonPath('preferences.date_format', 'DD/MM/YYYY')
+            ->assertJsonPath('preferences.time_format', '24h');
+
+        $this->putJson('/api/user/preferences', ['date_format' => 'D-M-Y'], $auth)->assertJsonValidationErrors(['date_format']);
+        $this->putJson('/api/user/preferences', ['time_format' => '36h'], $auth)->assertJsonValidationErrors(['time_format']);
+    }
+
     public function test_password_change_needs_the_current_password_and_signs_out_other_sessions(): void
     {
         $user = User::factory()->create(['password' => Hash::make('old-password')]);

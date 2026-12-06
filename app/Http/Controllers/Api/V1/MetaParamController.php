@@ -9,10 +9,12 @@ use App\Support\Access;
 use App\Support\Autonumber;
 use App\Support\Builders;
 use App\Support\Criteria;
+use App\Support\DateLimit;
 use App\Support\FilterLookups;
 use App\Support\Formula;
 use App\Support\GridReuse;
 use App\Support\Translations;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -123,8 +125,18 @@ class MetaParamController extends Controller
             'is_select' => ['sometimes', 'boolean'],
             'is_mandatory_criteria' => ['sometimes', 'boolean'],
             'default_value' => ['nullable', 'string', 'max:255'],
-            'min_value' => ['nullable', 'string', 'max:255'],
-            'max_value' => ['nullable', 'string', 'max:255'],
+            'min_value' => ['nullable', 'string', 'max:255', function (string $attribute, mixed $value, Closure $fail) use ($request, $current) {
+                $type = $request->input('data_type', $current?->data_type);
+                if (in_array($type, DateLimit::TYPES, true) && ! DateLimit::readable($value)) {
+                    $fail(__('Use now or today (with an offset like today+1 or now+2h), another field like {starts_at}, or a date.'));
+                }
+            }],
+            'max_value' => ['nullable', 'string', 'max:255', function (string $attribute, mixed $value, Closure $fail) use ($request, $current) {
+                $type = $request->input('data_type', $current?->data_type);
+                if (in_array($type, DateLimit::TYPES, true) && ! DateLimit::readable($value)) {
+                    $fail(__('Use now or today (with an offset like today+1 or now+2h), another field like {starts_at}, or a date.'));
+                }
+            }],
             'column_width' => ['nullable', 'string', 'max:50'],
             'group_type' => ['nullable', Rule::in(MetaParam::GROUP_TYPES)],
             'expression_string' => ['nullable', 'string'],

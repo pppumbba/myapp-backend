@@ -14,7 +14,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * An app's own pictures, instead of the Wand mark: its icon (its brand: the logo inside the app
- * and on its tile, metas.image_path) and its card cover (metas.cover_path). Kept on the
+ * and on its tile, metas.image_path), its card cover (metas.cover_path) and the background behind
+ * its screens (metas.background_path). Kept on the
  * app-images disk (storage/app/app-images) under random names; each column holds where, as a
  * path under storage/app (app-images/{file}).
  */
@@ -27,7 +28,7 @@ class AppImageController extends Controller
     private const FOLDER = 'app-images/';
 
     /** Which picture a request is about => the column holding it. */
-    private const KINDS = ['icon' => 'image_path', 'cover' => 'cover_path'];
+    private const KINDS = ['icon' => 'image_path', 'cover' => 'cover_path', 'background' => 'background_path'];
 
     /**
      * GET /api/app-images/{file} — open to anyone with the name (an <img> sends no token); the
@@ -41,8 +42,8 @@ class AppImageController extends Controller
     }
 
     /**
-     * POST /api/metas/{meta}/app-image {image, kind: icon|cover (icon)} — a PNG, JPG or WebP up to
-     * 5 MB; replaces the one before. Answers {image_path, cover_path}.
+     * POST /api/metas/{meta}/app-image {image, kind: icon|cover|background (icon)} — a PNG, JPG or WebP up to
+     * 5 MB; replaces the one before. Answers {image_path, cover_path, background_path}.
      */
     public function store(Request $request, Meta $meta): JsonResponse
     {
@@ -50,7 +51,7 @@ class AppImageController extends Controller
         abort_unless($meta->type?->code === 'app', 422, __('Only apps have a picture.'));
         $request->validate([
             'image' => ['required', 'file', 'mimes:png,jpg,jpeg,webp', 'max:5120', 'dimensions:min_width=64,min_height=64,max_width=8000,max_height=8000'],
-            'kind' => ['sometimes', 'in:icon,cover'],
+            'kind' => ['sometimes', 'in:icon,cover,background'],
         ], [
             'image.dimensions' => __('The picture must be between 64 and 8000 pixels on each side.'),
         ]);
@@ -67,11 +68,11 @@ class AppImageController extends Controller
         return response()->json($this->setImage($meta, self::KINDS[$request->input('kind', 'icon')], $file, $request->user()->id));
     }
 
-    /** DELETE /api/metas/{meta}/app-image?kind=icon|cover (icon) — back to the Wand mark. */
+    /** DELETE /api/metas/{meta}/app-image?kind=icon|cover|background (icon) — back to the Wand mark. */
     public function destroy(Request $request, Meta $meta): JsonResponse
     {
         Access::requireDesign($request->user(), $meta);
-        $request->validate(['kind' => ['sometimes', 'in:icon,cover']]);
+        $request->validate(['kind' => ['sometimes', 'in:icon,cover,background']]);
 
         return response()->json($this->setImage($meta, self::KINDS[$request->query('kind', 'icon')], null, $request->user()->id));
     }
@@ -92,18 +93,18 @@ class AppImageController extends Controller
      * Keeps [file] as the picture in [column] (null: none) and drops the old one, unless a copy
      * of the app (or its other picture) still uses it.
      *
-     * @return array{image_path: ?string, cover_path: ?string}
+     * @return array{image_path: ?string, cover_path: ?string, background_path: ?string}
      */
     private function setImage(Meta $meta, string $column, ?string $file, int $userId): array
     {
         $old = self::imageFile($meta, $column);
         $meta->update([$column => $file ? self::FOLDER.$file : null, 'updated_by' => $userId]);
         $oldPath = self::FOLDER.$old;
-        if ($old && $old !== $file && ! Meta::where('image_path', $oldPath)->orWhere('cover_path', $oldPath)->exists()) {
+        if ($old && $old !== $file && ! Meta::where('image_path', $oldPath)->orWhere('cover_path', $oldPath)->orWhere('background_path', $oldPath)->exists()) {
             self::disk()->delete($old);
         }
 
-        return ['image_path' => $meta->image_path, 'cover_path' => $meta->cover_path];
+        return ['image_path' => $meta->image_path, 'cover_path' => $meta->cover_path, 'background_path' => $meta->background_path];
     }
 
     private static function disk(): Filesystem

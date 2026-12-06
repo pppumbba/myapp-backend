@@ -81,6 +81,12 @@ class AppImageTest extends TestCase
         Storage::disk('app-images')->assertMissing(basename($cover));
         Storage::disk('app-images')->assertExists(basename($icon));
 
+        $background = $this->post("/api/metas/{$app->id}/app-image", ['image' => $this->png(160, 90), 'kind' => 'background'])
+            ->assertOk()->assertJsonPath('image_path', $icon)->assertJsonPath('cover_path', null)->json('background_path');
+        $this->assertSame($background, $app->fresh()->background_path);
+        $this->deleteJson("/api/metas/{$app->id}/app-image?kind=background")->assertOk()->assertJsonPath('background_path', null);
+        Storage::disk('app-images')->assertMissing(basename($background));
+
         $this->post("/api/metas/{$app->id}/app-image", ['image' => $this->png(96, 96), 'kind' => 'banner'], ['Accept' => 'application/json'])->assertUnprocessable();
     }
 
@@ -102,9 +108,10 @@ class AppImageTest extends TestCase
 
         $app = $this->meta('app');
         // image_path is not part of a meta save, so it stays as it was.
-        $this->putJson("/api/metas/{$app->id}", ['image_path' => 'app-images/1-'.str_repeat('a', 24).'.png', 'cover_path' => 'app-images/1-'.str_repeat('b', 24).'.png', 'name' => 'Renamed'])->assertOk();
+        $this->putJson("/api/metas/{$app->id}", ['image_path' => 'app-images/1-'.str_repeat('a', 24).'.png', 'cover_path' => 'app-images/1-'.str_repeat('b', 24).'.png', 'background_path' => 'app-images/1-'.str_repeat('c', 24).'.png', 'name' => 'Renamed'])->assertOk();
         $this->assertNull($app->fresh()->image_path);
         $this->assertNull($app->fresh()->cover_path);
+        $this->assertNull($app->fresh()->background_path);
         $this->assertSame('Renamed', $app->fresh()->name);
     }
 }

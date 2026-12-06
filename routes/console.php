@@ -2,18 +2,26 @@
 
 use App\Models\Company;
 use App\Models\Customer;
+use App\Models\CustomerUser;
+use App\Models\Role;
 use App\Models\Schedule as ScheduleModel;
+use App\Models\User;
 use App\Support\Contents;
 use App\Support\CoreStructure;
 use App\Support\CustomerAdopt;
+use App\Support\Customers;
 use App\Support\CustomerSchema;
 use App\Support\Market\Companies;
 use App\Support\Market\Escrow;
 use App\Support\Market\Tenders;
+use App\Support\PasswordLinks;
 use App\Support\ScheduledForms;
+use App\Support\Sms;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -47,6 +55,14 @@ Artisan::command('forms:run-scheduled {code? : Run this schedule now, due or not
 
 Schedule::command('customers:each forms:run-scheduled')->everyMinute()->withoutOverlapping()->onOneServer();
 
+/** Sends the queued text messages (sms_messages, config/sms.php). */
+Artisan::command('sms:send', function () {
+    $counts = Sms::sendQueued();
+    $this->info("{$counts['sent']} sent, {$counts['retry']} to retry, {$counts['failed']} failed, {$counts['expired']} expired.");
+})->purpose('Send queued text messages');
+
+Schedule::command('customers:each sms:send')->everyMinute()->withoutOverlapping()->onOneServer();
+
 /** Deletes uploads that no record holds, a day after they came: forms closed without saving. */
 Artisan::command('contents:prune', function () {
     $this->info(Contents::pruneStale().' unattached files deleted.');
@@ -78,6 +94,11 @@ Artisan::command('market:close-tenders', function () {
 Schedule::command('customers:each market:close-tenders --only='.config('customers.first_code'))->everyMinute()->withoutOverlapping()->onOneServer();
 
 /** Writes database/schema/customer-core.sql from this schema: what every new customer schema starts from. */
+Artisan::command('customers:dump-main', function () {
+    file_put_contents(database_path(CoreStructure::MAIN_FILE), CoreStructure::dumpMain());
+    $this->info('Wrote '.database_path(CoreStructure::MAIN_FILE));
+})->purpose('Write the main schema structure the single edition builds an empty database from');
+
 Artisan::command('customers:dump-core', function () {
     file_put_contents(database_path(CoreStructure::FILE), CoreStructure::dump());
     $this->info('Wrote '.database_path(CoreStructure::FILE));
@@ -145,3 +166,56 @@ Artisan::command('customers:adopt {--name= : The first customer\'s name} {--dry-
 
     return 0;
 })->purpose('Make the existing database the first customer');
+
+/**
+ * Sets up the single edition (APP_SINGLE=true) on a migrated database: its one customer in this
+ * same database, and the first administrator, who gets an email (and the link here) to set their
+ * password. Safe to run again: what is there already is kept.
+ */
+Artisan::command('app:single-setup {--name= : The organisation\'s name} {--admin-email= : The first administrator\'s email} {--admin-name= : Their name}', function () {
+    if (! Customers::single()) {
+        $this->warn('APP_SINGLE is not true in .env: sign-up stays open until it is.');
+    }
+    $email = Str::lower(trim((string) $this->option('admin-email')));
+    if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $this->error('Give the first administrator\'s --admin-email.');
+
+        return 1;
+    }
+
+    // An empty database: built from the structure files (migrate can't build one from nothing).
+    if (! Schema::connection('customer')->hasTable('metas')) {
+        if (config('database.connections.main.database') !== config('database.connections.customer.database')) {
+            $this->error('For one database, set DB_MAIN_DATABASE to the same name as DB_DATABASE (or leave it out).');
+
+            return 1;
+        }
+        $this->line('Empty database: building it from database/schema.');
+        if (! Schema::connection('main')->hasTable('users')) {
+            CoreStructure::run('main', (string) file_get_contents(database_path(CoreStructure::MAIN_FILE)));
+        }
+        CoreStructure::load((string) file_get_contents(config('customers.core_file')));
+    }
+
+    $customer = Customers::only() ?? Customer::create([
+        'code' => config('customers.first_code'),
+        'name' => $this->option('name') ?: config('app.name'),
+        'schema_name' => (string) config('database.connections.customer.database'),
+    ]);
+    $user = User::where('email', $email)->first()
+        ?? User::startAccount(['name' => $this->option('admin-name') ?: Str::before($email, '@'), 'email' => $email, 'password' => Str::random(40)]);
+    CustomerUser::firstOrCreate(['customer_id' => $customer->id, 'user_id' => $user->id], ['joined_at' => now()]);
+    CustomerSchema::run($customer, function () use ($user) {
+        $admin = Role::firstOrCreate(['code' => Role::ADMIN], ['name' => 'Administrator']);
+        $user->roles()->syncWithoutDetaching([$admin->id]);
+    });
+
+    $sent = PasswordLinks::send($user);
+    $this->info("{$customer->name} is ready; {$user->email} is its administrator.");
+    $this->line($sent['email_sent'] ? 'A set-password email is on its way.' : 'The email could not be sent. Set the password here:');
+    if ($sent['link']) {
+        $this->line($sent['link']);
+    }
+
+    return 0;
+})->purpose('Set up the single edition: its one customer and first administrator');

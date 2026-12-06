@@ -261,7 +261,11 @@ class MetaDataController extends Controller
      */
     private function defaultOrder(Builder $query, Meta $meta, array $source): void
     {
-        $sorts = QueryDesign::defaultOrder(GridReuse::origin($meta), $source['columns']);
+        // json_config.sort ([{field, dir}], as on statements) first, else a query builder design's order.
+        $sorts = collect((array) ($meta->json_config['sort'] ?? []))
+            ->filter(fn ($s) => is_array($s) && is_string($s['field'] ?? null) && in_array($s['field'], $source['columns'], true))
+            ->map(fn ($s) => [$s['field'], ($s['dir'] ?? 'asc') === 'desc' ? 'desc' : 'asc'])->values()->all()
+            ?: QueryDesign::defaultOrder(GridReuse::origin($meta), $source['columns']);
         foreach ($sorts as [$column, $dir]) {
             $query->orderBy($column, $dir);
         }
@@ -441,6 +445,12 @@ class MetaDataController extends Controller
 
         $search = trim((string) $request->query('search', ''));
         $texts = $criteria->filter(fn (MetaParam $p) => $this->isText($p))->pluck('field_path');
+        // With no text filter, a search (a lookup's, whose box is always there) looks in its text columns.
+        if ($texts->isEmpty()) {
+            $texts = $source['params']
+                ->filter(fn (MetaParam $p) => $this->isText($p) && in_array($p->field_path, $source['columns'], true) && ! in_array($p->field_path, $tokens, true))
+                ->pluck('field_path');
+        }
         if ($search !== '' && $texts->isNotEmpty()) {
             $query->where(function ($q) use ($texts, $search) {
                 foreach ($texts as $column) {
@@ -712,6 +722,7 @@ class MetaDataController extends Controller
             $e instanceof ValidationException => collect($e->errors())->flatten()->implode(' '),
             $e instanceof HttpResponseException => collect($e->getResponse()->getData(true)['errors'] ?? [])->flatten()->implode(' ') ?: 'The form refused this record.',
             $e instanceof HttpExceptionInterface => $e->getMessage(),
+            $e instanceof QueryException && ($e->errorInfo[0] ?? null) === '45000' => (string) $e->errorInfo[2],
             default => 'Something went wrong: '.$e->getMessage(),
         };
     }
@@ -841,6 +852,9 @@ class MetaDataController extends Controller
 
         return MetaParam::where('main_meta_id', $meta->id)->where('data_type', 'detail')->whereNotNull('ref_meta_id')
             ->orderBy('order_number')->get()
+            // json_config.view_only: lines a form script shows (fill()); never loaded, checked, saved or deleted here.
+            ->reject(fn (MetaParam $param) => ($param->json_config['view_only'] ?? false) === true)
+            ->values()
             ->map(function (MetaParam $param) use ($parents) {
                 $child = Meta::find($param->ref_meta_id);
                 $fk = $param->json_config['foreign_key'] ?? null;
@@ -1198,6 +1212,10 @@ class MetaDataController extends Controller
         try {
             return $callback();
         } catch (QueryException $e) {
+            // A trigger's own refusal (SIGNAL SQLSTATE '45000') says why in words meant for people.
+            if (($e->errorInfo[0] ?? null) === '45000') {
+                abort(422, (string) $e->errorInfo[2]);
+            }
             $message = str_contains($e->getMessage(), 'foreign key') || str_contains($e->getMessage(), 'FOREIGN KEY')
                 ? 'Other records still use this one, so it cannot be changed or deleted.'
                 : 'The database refused this change.';

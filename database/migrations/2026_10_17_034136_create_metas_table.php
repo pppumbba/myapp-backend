@@ -36,7 +36,6 @@ return new class extends Migration
             $table->foreignId('type_id')->nullable()->constrained('meta_types');
         });
 
-
         Schema::create('meta_params', function (Blueprint $table) {
             $table->id();
             $table->integer('order_number');
@@ -67,12 +66,10 @@ return new class extends Migration
             $table->timestamps();
             $table->foreignId('parent_id')
                 ->nullable()
-                ->after('main_meta_id')
                 ->constrained('meta_params')
                 ->cascadeOnDelete();
             $table->index(['main_meta_id', 'parent_id', 'order_number']);
         });
-
 
     }
 

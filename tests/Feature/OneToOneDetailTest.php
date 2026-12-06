@@ -141,6 +141,20 @@ class OneToOneDetailTest extends TestCase
         $this->postJson("/api/metas/{$this->form}/data", ['name' => 'By a buyer'] + $body)->assertCreated()->assertJsonPath('terms.payment_terms', 'net_15');
     }
 
+    public function test_a_view_only_detail_is_never_loaded_checked_or_saved(): void
+    {
+        $saved = $this->postJson("/api/metas/{$this->form}/data", $this->supplier(['terms' => ['payment_terms' => 'net_30', 'currency' => 'MNT']]))->json();
+        $param = MetaParam::where('main_meta_id', $this->form)->where('field_path', 'terms')->first();
+        $param->update(['json_config' => ['view_only' => true] + $param->json_config]);
+
+        $this->getJson("/api/metas/{$this->form}/data/{$saved['id']}")->assertOk()->assertJsonMissingPath('terms');
+        // Sent lines, even ones that would fail validation or remove the record, change nothing.
+        $this->putJson("/api/metas/{$this->form}/data/{$saved['id']}", ['name' => 'Renamed', 'terms' => null])->assertOk();
+        $this->putJson("/api/metas/{$this->form}/data/{$saved['id']}", ['terms' => ['currency' => '']])->assertOk();
+
+        $this->assertDatabaseHas('proc_supplier_terms', ['id' => $saved['terms']['id'], 'payment_terms' => 'net_30']);
+    }
+
     public function test_criteria_that_do_not_read_are_refused_when_saved(): void
     {
         $param = MetaParam::where('main_meta_id', $this->form)->where('field_path', 'terms')->value('id');

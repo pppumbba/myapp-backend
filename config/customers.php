@@ -6,6 +6,13 @@
  */
 return [
 
+    /*
+     * The single edition: one customer in one database, no signing up. Administrators add people
+     * (they get an email to set their password), Google signs in only people already added, and
+     * making or joining customers and invite codes are off. Set up with php artisan app:single-setup.
+     */
+    'single' => (bool) env('APP_SINGLE', false),
+
     /** New customer schemas are named this plus a random part. */
     'schema_prefix' => 'cust_',
 
@@ -28,7 +35,7 @@ return [
      */
     'app_prefixes' => [
         'cal_', 'climb_', 'cm_', 'crm_', 'eam_', 'lms_', 'pay_', 'pm_', 'pos_', 'proc_', 'school_',
-        'tender_', 'wand_', 'web_contact_', 'wh_', 'xl_', 'market_', 'company_', 'contract_',
+        'tender_', 'wand_', 'web_contact_', 'wh_', 'xl_', 'market_', 'company_', 'contract_', 'salon_', 'cx_',
     ],
     'app_tables' => ['tenders', 'companies', 'contracts', 'payments', 'escrow_entries', 'ratings', 'representation_requests'],
 

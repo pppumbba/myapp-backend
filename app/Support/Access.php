@@ -26,6 +26,29 @@ class Access
     /** What anyone may do with a public meta. */
     public const PUBLIC_ABILITIES = ['view', 'create'];
 
+    /** @var list<int> the process-flow steps running now (innermost last); see asFlowStep */
+    private static array $flowSteps = [];
+
+    /**
+     * Runs a process-flow step with the flow's trust: whoever may save the main form may run
+     * its steps (view, create, edit; never delete), as only admins design flows. A guest's
+     * booking can so add a client through a stage query the guest could not run directly.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $run
+     * @return T
+     */
+    public static function asFlowStep(int $metaId, callable $run): mixed
+    {
+        self::$flowSteps[] = $metaId;
+        try {
+            return $run();
+        } finally {
+            array_pop(self::$flowSteps);
+        }
+    }
+
     /** Stops with 403 unless the user is an admin. */
     public static function requireAdmin(?User $user): void
     {
@@ -65,6 +88,9 @@ class Access
     public static function can(?User $user, Meta|int $meta, string $ability): bool
     {
         if ($user?->isAdmin() || self::owns($user, $meta)) {
+            return true;
+        }
+        if ($ability !== 'delete' && in_array($meta instanceof Meta ? $meta->id : $meta, self::$flowSteps, true)) {
             return true;
         }
         if (in_array($ability, self::PUBLIC_ABILITIES, true) && self::isPublic($meta)) {

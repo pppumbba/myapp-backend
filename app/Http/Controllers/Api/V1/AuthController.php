@@ -9,8 +9,11 @@ use App\Support\SessionValues;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password as PasswordBroker;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
@@ -46,6 +49,31 @@ class AuthController extends Controller
 
         // Custom session values (e.g. sessionemployeeid) are worked out once per login, in the customer.
         return response()->json(Customers::signedIn($user));
+    }
+
+    /**
+     * POST /set-password {token, email, password, password_confirmation}: the link in a
+     * set-password email (see PasswordLinks). Sets the password, then signs in like a login.
+     */
+    public function setPassword(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'token' => ['required', 'string'],
+            'email' => ['required', 'email'],
+            'password' => ['required', 'confirmed', Password::defaults()],
+        ]);
+
+        $status = PasswordBroker::broker('invites')->reset($data, function (User $user, string $password) {
+            $user->forceFill(['password' => $password, 'remember_token' => Str::random(60)]);
+            // The link came to their inbox, so the address is theirs.
+            $user->email_verified_at ??= now();
+            $user->save();
+        });
+        if ($status !== PasswordBroker::PASSWORD_RESET) {
+            throw ValidationException::withMessages(['token' => __('This link has expired or was already used. Ask your administrator for a new one.')]);
+        }
+
+        return response()->json(Customers::signedIn(User::where('email', $data['email'])->firstOrFail()));
     }
 
     public function logout(Request $request): JsonResponse

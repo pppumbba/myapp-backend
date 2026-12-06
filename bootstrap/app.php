@@ -2,6 +2,7 @@
 
 use App\Exceptions\ServiceException;
 use App\Http\Middleware\AuthenticateOptionally;
+use App\Http\Middleware\RefuseInSingle;
 use App\Http\Middleware\SavesMetaVersion;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\UseCustomer;
@@ -23,7 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(fn () => null);
         // Behind Render's (or any) proxy: https and the real host come from X-Forwarded-* headers.
         $middleware->trustProxies(at: '*');
-        $middleware->alias(['meta.version' => SavesMetaVersion::class, 'auth.optional' => AuthenticateOptionally::class, 'customer' => UseCustomer::class, 'customer.public' => UseCustomerFromAddress::class]);
+        $middleware->alias(['meta.version' => SavesMetaVersion::class, 'auth.optional' => AuthenticateOptionally::class, 'customer' => UseCustomer::class, 'customer.public' => UseCustomerFromAddress::class, 'multi' => RefuseInSingle::class]);
         $middleware->api(append: SetLocale::class);
         // The customer is picked before route models ({meta}, {role}…) load, so they come from its schema.
         foreach ([AuthenticateOptionally::class, UseCustomer::class, UseCustomerFromAddress::class] as $first) {

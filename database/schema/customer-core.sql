@@ -1,12 +1,12 @@
 SET FOREIGN_KEY_CHECKS = 0
 -- @@
 CREATE TABLE `autonumbers` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `table_name` varchar(64) NOT NULL,
-  `column_name` varchar(64) NOT NULL,
-  `prefix` varchar(100) NOT NULL DEFAULT '',
-  `suffix` varchar(100) NOT NULL DEFAULT '',
-  `last_value` bigint(20) unsigned NOT NULL DEFAULT 0,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `table_name` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `column_name` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `prefix` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `suffix` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `last_value` bigint unsigned NOT NULL DEFAULT '0',
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -14,10 +14,10 @@ CREATE TABLE `autonumbers` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `chat_members` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `chat_id` bigint(20) unsigned NOT NULL,
-  `user_id` bigint(20) unsigned NOT NULL,
-  `last_read_message_id` bigint(20) unsigned NOT NULL DEFAULT 0,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `chat_id` bigint unsigned NOT NULL,
+  `user_id` bigint unsigned NOT NULL,
+  `last_read_message_id` bigint unsigned NOT NULL DEFAULT '0',
   `typing_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -28,26 +28,27 @@ CREATE TABLE `chat_members` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `chat_messages` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `chat_id` bigint(20) unsigned NOT NULL,
-  `user_id` bigint(20) unsigned DEFAULT NULL,
-  `kind` varchar(10) NOT NULL DEFAULT 'text',
-  `body` text NOT NULL,
-  `data` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`data`)),
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `chat_id` bigint unsigned NOT NULL,
+  `user_id` bigint unsigned DEFAULT NULL,
+  `kind` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'text',
+  `body` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `data` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `chat_messages_user_id_foreign` (`user_id`),
   KEY `chat_messages_chat_id_id_index` (`chat_id`,`id`),
-  CONSTRAINT `chat_messages_chat_id_foreign` FOREIGN KEY (`chat_id`) REFERENCES `chats` (`id`) ON DELETE CASCADE
+  CONSTRAINT `chat_messages_chat_id_foreign` FOREIGN KEY (`chat_id`) REFERENCES `chats` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `chat_messages_chk_1` CHECK (json_valid(`data`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `chats` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `type` varchar(10) NOT NULL,
-  `name` varchar(255) DEFAULT NULL,
-  `direct_key` varchar(41) DEFAULT NULL,
-  `created_by` bigint(20) unsigned DEFAULT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `type` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `direct_key` varchar(41) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_by` bigint unsigned DEFAULT NULL,
   `last_message_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -57,12 +58,53 @@ CREATE TABLE `chats` (
   KEY `chats_last_message_at_index` (`last_message_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
+CREATE TABLE `config` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `code` varchar(191) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `description` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `value_type` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'string',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `config_code_unique` (`code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
+CREATE TABLE `config_user_value` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `config_id` bigint unsigned NOT NULL,
+  `user_id` bigint unsigned DEFAULT NULL,
+  `value` text COLLATE utf8mb4_unicode_ci,
+  `customer_id` bigint unsigned DEFAULT NULL,
+  `config_value_id` bigint unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `config_user_value_config_id_foreign` (`config_id`),
+  KEY `config_user_value_config_value_id_foreign` (`config_value_id`),
+  KEY `config_user_value_user_id_index` (`user_id`),
+  KEY `config_user_value_customer_id_index` (`customer_id`),
+  CONSTRAINT `config_user_value_config_id_foreign` FOREIGN KEY (`config_id`) REFERENCES `config` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `config_user_value_config_value_id_foreign` FOREIGN KEY (`config_value_id`) REFERENCES `config_value` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
+CREATE TABLE `config_value` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `config_id` bigint unsigned NOT NULL,
+  `value` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `description` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `config_value_config_id_foreign` (`config_id`),
+  CONSTRAINT `config_value_config_id_foreign` FOREIGN KEY (`config_id`) REFERENCES `config` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
 CREATE TABLE `content_map` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `content_id` bigint(20) unsigned NOT NULL,
-  `record_id` bigint(20) unsigned NOT NULL,
-  `workflow_meta_id` bigint(20) unsigned NOT NULL,
-  `param_id` bigint(20) unsigned NOT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `content_id` bigint unsigned NOT NULL,
+  `record_id` bigint unsigned NOT NULL,
+  `workflow_meta_id` bigint unsigned NOT NULL,
+  `param_id` bigint unsigned NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -73,15 +115,15 @@ CREATE TABLE `content_map` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `contents` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `physical_path` varchar(500) NOT NULL,
-  `file_name` varchar(255) NOT NULL,
-  `file_extension` varchar(20) DEFAULT NULL,
-  `file_size` bigint(20) unsigned NOT NULL DEFAULT 0,
-  `description` text DEFAULT NULL,
-  `type_id` bigint(20) unsigned DEFAULT NULL,
-  `is_public` tinyint(1) NOT NULL DEFAULT 0,
-  `created_by` bigint(20) unsigned DEFAULT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `physical_path` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `file_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `file_extension` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `file_size` bigint unsigned NOT NULL DEFAULT '0',
+  `description` text COLLATE utf8mb4_unicode_ci,
+  `type_id` bigint unsigned DEFAULT NULL,
+  `is_public` tinyint(1) NOT NULL DEFAULT '0',
+  `created_by` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -90,13 +132,13 @@ CREATE TABLE `contents` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `languages` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `code` varchar(10) NOT NULL,
-  `name` varchar(100) NOT NULL,
-  `is_source` tinyint(1) NOT NULL DEFAULT 0,
-  `is_default` tinyint(1) NOT NULL DEFAULT 0,
-  `is_active` tinyint(1) NOT NULL DEFAULT 1,
-  `order_number` int(10) unsigned NOT NULL DEFAULT 0,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `code` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `is_source` tinyint(1) NOT NULL DEFAULT '0',
+  `is_default` tinyint(1) NOT NULL DEFAULT '0',
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `order_number` int unsigned NOT NULL DEFAULT '0',
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -104,18 +146,18 @@ CREATE TABLE `languages` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `meta_actions` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `grid_meta_id` bigint(20) unsigned NOT NULL,
-  `action` varchar(20) NOT NULL,
-  `label` varchar(255) NOT NULL,
-  `icon_cls` varchar(255) DEFAULT NULL,
-  `form_meta_id` bigint(20) unsigned DEFAULT NULL,
-  `get_meta_id` bigint(20) unsigned DEFAULT NULL,
-  `needs_row` tinyint(1) NOT NULL DEFAULT 0,
-  `show_in_toolbar` tinyint(1) NOT NULL DEFAULT 1,
-  `show_in_row` tinyint(1) NOT NULL DEFAULT 0,
-  `order_number` int(11) NOT NULL DEFAULT 1,
-  `json_config` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`json_config`)),
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `grid_meta_id` bigint unsigned NOT NULL,
+  `action` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `label` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `icon_cls` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `form_meta_id` bigint unsigned DEFAULT NULL,
+  `get_meta_id` bigint unsigned DEFAULT NULL,
+  `needs_row` tinyint(1) NOT NULL DEFAULT '0',
+  `show_in_toolbar` tinyint(1) NOT NULL DEFAULT '1',
+  `show_in_row` tinyint(1) NOT NULL DEFAULT '0',
+  `order_number` int NOT NULL DEFAULT '1',
+  `json_config` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -124,18 +166,41 @@ CREATE TABLE `meta_actions` (
   KEY `meta_actions_grid_meta_id_order_number_index` (`grid_meta_id`,`order_number`),
   CONSTRAINT `meta_actions_form_meta_id_foreign` FOREIGN KEY (`form_meta_id`) REFERENCES `metas` (`id`) ON DELETE SET NULL,
   CONSTRAINT `meta_actions_get_meta_id_foreign` FOREIGN KEY (`get_meta_id`) REFERENCES `metas` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `meta_actions_grid_meta_id_foreign` FOREIGN KEY (`grid_meta_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE
+  CONSTRAINT `meta_actions_grid_meta_id_foreign` FOREIGN KEY (`grid_meta_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `meta_actions_chk_1` CHECK (json_valid(`json_config`))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
+CREATE TABLE `meta_calendars` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `meta_id` bigint unsigned NOT NULL,
+  `start_field` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `end_field` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `duration_field` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `title_field` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `color_field` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `colors` json DEFAULT NULL,
+  `legend_field` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `group_field` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `item_label` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `default_view` varchar(8) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `day_start` tinyint unsigned DEFAULT NULL,
+  `day_end` tinyint unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `meta_calendars_meta_id_unique` (`meta_id`),
+  CONSTRAINT `meta_calendars_meta_id_foreign` FOREIGN KEY (`meta_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `meta_meta_map` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `src_meta_id` bigint(20) unsigned NOT NULL,
-  `trg_meta_id` bigint(20) unsigned NOT NULL,
-  `src_path` varchar(255) DEFAULT NULL,
-  `trg_path` varchar(255) DEFAULT NULL,
-  `src_param_id` bigint(20) unsigned DEFAULT NULL,
-  `trg_param_id` bigint(20) unsigned DEFAULT NULL,
-  `type` varchar(30) NOT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `src_meta_id` bigint unsigned NOT NULL,
+  `trg_meta_id` bigint unsigned NOT NULL,
+  `src_path` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `trg_path` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `src_param_id` bigint unsigned DEFAULT NULL,
+  `trg_param_id` bigint unsigned DEFAULT NULL,
+  `type` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -150,10 +215,10 @@ CREATE TABLE `meta_meta_map` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `meta_notification_map` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `notification_id` bigint(20) unsigned NOT NULL,
-  `meta_id` bigint(20) unsigned DEFAULT NULL,
-  `status_id` bigint(20) unsigned DEFAULT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `notification_id` bigint unsigned NOT NULL,
+  `meta_id` bigint unsigned DEFAULT NULL,
+  `status_id` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -166,38 +231,39 @@ CREATE TABLE `meta_notification_map` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `meta_params` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `order_number` int(11) NOT NULL,
-  `field_path` varchar(255) NOT NULL,
-  `param_name` varchar(255) NOT NULL,
-  `column_path` varchar(255) DEFAULT NULL,
-  `label_name` varchar(255) DEFAULT NULL,
-  `data_type` varchar(255) NOT NULL,
-  `data_mask` varchar(255) DEFAULT NULL,
-  `render_type` varchar(255) DEFAULT NULL,
-  `widget_position` varchar(10) DEFAULT NULL,
-  `icon_cls` varchar(255) DEFAULT NULL,
-  `main_meta_id` bigint(20) unsigned NOT NULL,
-  `parent_id` bigint(20) unsigned DEFAULT NULL,
-  `ref_meta_id` bigint(20) unsigned DEFAULT NULL,
-  `display_field` varchar(255) DEFAULT NULL,
-  `value_field` varchar(255) DEFAULT NULL,
-  `is_primary` tinyint(1) NOT NULL DEFAULT 0,
-  `is_label` tinyint(1) NOT NULL DEFAULT 0,
-  `is_parent` tinyint(1) NOT NULL DEFAULT 0,
-  `is_show` tinyint(1) NOT NULL DEFAULT 1,
-  `is_required` tinyint(1) NOT NULL DEFAULT 0,
-  `is_criteria` tinyint(1) NOT NULL DEFAULT 0,
-  `is_unique` tinyint(1) NOT NULL DEFAULT 0,
-  `is_merge` tinyint(1) NOT NULL DEFAULT 0,
-  `is_select` tinyint(1) NOT NULL DEFAULT 0,
-  `is_mandatory_criteria` tinyint(1) NOT NULL DEFAULT 0,
-  `default_value` varchar(255) DEFAULT NULL,
-  `min_value` varchar(255) DEFAULT NULL,
-  `max_value` varchar(255) DEFAULT NULL,
-  `column_width` varchar(255) DEFAULT NULL,
-  `expression_string` varchar(255) DEFAULT NULL,
-  `json_config` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`json_config`)),
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `order_number` int NOT NULL,
+  `field_path` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `param_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `column_path` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `label_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `data_type` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `data_mask` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `render_type` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `widget_position` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `icon_cls` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `main_meta_id` bigint unsigned NOT NULL,
+  `parent_id` bigint unsigned DEFAULT NULL,
+  `ref_meta_id` bigint unsigned DEFAULT NULL,
+  `display_field` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `value_field` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `is_primary` tinyint(1) NOT NULL DEFAULT '0',
+  `is_label` tinyint(1) NOT NULL DEFAULT '0',
+  `is_parent` tinyint(1) NOT NULL DEFAULT '0',
+  `is_show` tinyint(1) NOT NULL DEFAULT '1',
+  `is_required` tinyint(1) NOT NULL DEFAULT '0',
+  `is_criteria` tinyint(1) NOT NULL DEFAULT '0',
+  `is_unique` tinyint(1) NOT NULL DEFAULT '0',
+  `is_merge` tinyint(1) NOT NULL DEFAULT '0',
+  `is_select` tinyint(1) NOT NULL DEFAULT '0',
+  `is_mandatory_criteria` tinyint(1) NOT NULL DEFAULT '0',
+  `default_value` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `min_value` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `max_value` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `column_width` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `expression_string` text COLLATE utf8mb4_unicode_ci,
+  `group_type` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `json_config` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -206,17 +272,18 @@ CREATE TABLE `meta_params` (
   KEY `meta_params_main_meta_id_parent_id_order_number_index` (`main_meta_id`,`parent_id`,`order_number`),
   CONSTRAINT `meta_params_main_meta_id_foreign` FOREIGN KEY (`main_meta_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE,
   CONSTRAINT `meta_params_parent_id_foreign` FOREIGN KEY (`parent_id`) REFERENCES `meta_params` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `meta_params_ref_meta_id_foreign` FOREIGN KEY (`ref_meta_id`) REFERENCES `metas` (`id`) ON DELETE SET NULL
+  CONSTRAINT `meta_params_ref_meta_id_foreign` FOREIGN KEY (`ref_meta_id`) REFERENCES `metas` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `meta_params_chk_1` CHECK (json_valid(`json_config`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `meta_permissions` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `meta_id` bigint(20) unsigned NOT NULL,
-  `role_id` bigint(20) unsigned NOT NULL,
-  `can_view` tinyint(1) NOT NULL DEFAULT 1,
-  `can_create` tinyint(1) NOT NULL DEFAULT 0,
-  `can_edit` tinyint(1) NOT NULL DEFAULT 0,
-  `can_delete` tinyint(1) NOT NULL DEFAULT 0,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `meta_id` bigint unsigned NOT NULL,
+  `role_id` bigint unsigned NOT NULL,
+  `can_view` tinyint(1) NOT NULL DEFAULT '1',
+  `can_create` tinyint(1) NOT NULL DEFAULT '0',
+  `can_edit` tinyint(1) NOT NULL DEFAULT '0',
+  `can_delete` tinyint(1) NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
   UNIQUE KEY `meta_permissions_meta_id_role_id_unique` (`meta_id`,`role_id`),
   KEY `meta_permissions_role_id_foreign` (`role_id`),
@@ -225,10 +292,10 @@ CREATE TABLE `meta_permissions` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `meta_process_behaviour` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `workflow_id` bigint(20) unsigned NOT NULL,
-  `source_path` varchar(255) NOT NULL,
-  `target_path` varchar(255) NOT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `workflow_id` bigint unsigned NOT NULL,
+  `source_path` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `target_path` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -237,11 +304,11 @@ CREATE TABLE `meta_process_behaviour` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `meta_process_transition` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `main_process_id` bigint(20) unsigned NOT NULL,
-  `source_id` bigint(20) unsigned DEFAULT NULL,
-  `target_id` bigint(20) unsigned NOT NULL,
-  `criteria` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`criteria`)),
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `main_process_id` bigint unsigned NOT NULL,
+  `source_id` bigint unsigned DEFAULT NULL,
+  `target_id` bigint unsigned NOT NULL,
+  `criteria` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -250,16 +317,17 @@ CREATE TABLE `meta_process_transition` (
   KEY `meta_process_transition_target_id_foreign` (`target_id`),
   CONSTRAINT `meta_process_transition_main_process_id_foreign` FOREIGN KEY (`main_process_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE,
   CONSTRAINT `meta_process_transition_source_id_foreign` FOREIGN KEY (`source_id`) REFERENCES `meta_process_workflow` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `meta_process_transition_target_id_foreign` FOREIGN KEY (`target_id`) REFERENCES `meta_process_workflow` (`id`) ON DELETE CASCADE
+  CONSTRAINT `meta_process_transition_target_id_foreign` FOREIGN KEY (`target_id`) REFERENCES `meta_process_workflow` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `meta_process_transition_chk_1` CHECK (json_valid(`criteria`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `meta_process_workflow` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `main_process_id` bigint(20) unsigned NOT NULL,
-  `process_id` bigint(20) unsigned NOT NULL,
-  `order_number` int(11) NOT NULL DEFAULT 0,
-  `pos_x` int(11) DEFAULT NULL,
-  `pos_y` int(11) DEFAULT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `main_process_id` bigint unsigned NOT NULL,
+  `process_id` bigint unsigned NOT NULL,
+  `order_number` int NOT NULL DEFAULT '0',
+  `pos_x` int DEFAULT NULL,
+  `pos_y` int DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -270,10 +338,10 @@ CREATE TABLE `meta_process_workflow` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `meta_schedules` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `schedule_id` bigint(20) unsigned NOT NULL,
-  `process_id` bigint(20) unsigned NOT NULL,
-  `view_id` bigint(20) unsigned NOT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `schedule_id` bigint unsigned NOT NULL,
+  `process_id` bigint unsigned NOT NULL,
+  `view_id` bigint unsigned NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -285,25 +353,47 @@ CREATE TABLE `meta_schedules` (
   CONSTRAINT `meta_schedules_view_id_foreign` FOREIGN KEY (`view_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
+CREATE TABLE `meta_shares` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `meta_id` bigint unsigned NOT NULL,
+  `user_id` bigint unsigned NOT NULL,
+  `shared_by` bigint unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `meta_shares_meta_id_user_id_unique` (`meta_id`,`user_id`),
+  KEY `meta_shares_user_id_index` (`user_id`),
+  CONSTRAINT `meta_shares_meta_id_foreign` FOREIGN KEY (`meta_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
+CREATE TABLE `meta_stars` (
+  `user_id` bigint unsigned NOT NULL,
+  `meta_id` bigint unsigned NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`user_id`,`meta_id`),
+  KEY `meta_stars_meta_id_foreign` (`meta_id`),
+  CONSTRAINT `meta_stars_meta_id_foreign` FOREIGN KEY (`meta_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
 CREATE TABLE `meta_structures` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `meta_id` bigint(20) unsigned NOT NULL,
-  `table_name` varchar(255) NOT NULL,
-  `columns` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL CHECK (json_valid(`columns`)),
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `meta_id` bigint unsigned NOT NULL,
+  `table_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `columns` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `applied_at` timestamp NULL DEFAULT NULL,
-  `applied_by` bigint(20) unsigned DEFAULT NULL,
+  `applied_by` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `meta_structures_meta_id_unique` (`meta_id`),
   UNIQUE KEY `meta_structures_table_name_unique` (`table_name`),
-  CONSTRAINT `meta_structures_meta_id_foreign` FOREIGN KEY (`meta_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE
+  CONSTRAINT `meta_structures_meta_id_foreign` FOREIGN KEY (`meta_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `meta_structures_chk_1` CHECK (json_valid(`columns`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `meta_tag_map` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `meta_id` bigint(20) unsigned NOT NULL,
-  `tag_id` bigint(20) unsigned NOT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `meta_id` bigint unsigned NOT NULL,
+  `tag_id` bigint unsigned NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -314,27 +404,27 @@ CREATE TABLE `meta_tag_map` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `meta_types` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `code` varchar(255) NOT NULL,
-  `name` varchar(255) NOT NULL,
-  `is_active` tinyint(1) NOT NULL DEFAULT 1,
-  `description` text DEFAULT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `code` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `description` text COLLATE utf8mb4_unicode_ci,
   PRIMARY KEY (`id`),
   UNIQUE KEY `meta_types_code_unique` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `meta_versions` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `meta_id` bigint(20) unsigned NOT NULL,
-  `version_no` int(10) unsigned NOT NULL,
-  `code` varchar(255) NOT NULL,
-  `name` varchar(255) NOT NULL,
-  `note` varchar(255) DEFAULT NULL,
-  `snapshot` longtext NOT NULL,
-  `hash` varchar(64) NOT NULL,
-  `created_by` bigint(20) unsigned DEFAULT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `meta_id` bigint unsigned NOT NULL,
+  `version_no` int unsigned NOT NULL,
+  `code` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `note` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `snapshot` longtext COLLATE utf8mb4_unicode_ci NOT NULL,
+  `hash` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_by` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
-  `is_auto` tinyint(1) NOT NULL DEFAULT 0,
+  `is_auto` tinyint(1) NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
   UNIQUE KEY `meta_versions_meta_id_version_no_unique` (`meta_id`,`version_no`),
   KEY `meta_versions_created_by_foreign` (`created_by`),
@@ -342,39 +432,51 @@ CREATE TABLE `meta_versions` (
   KEY `meta_versions_meta_id_hash_index` (`meta_id`,`hash`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
+CREATE TABLE `meta_views` (
+  `user_id` bigint unsigned NOT NULL,
+  `meta_id` bigint unsigned NOT NULL,
+  `viewed_at` timestamp NOT NULL,
+  PRIMARY KEY (`user_id`,`meta_id`),
+  KEY `meta_views_meta_id_foreign` (`meta_id`),
+  KEY `meta_views_user_id_viewed_at_index` (`user_id`,`viewed_at`),
+  CONSTRAINT `meta_views_meta_id_foreign` FOREIGN KEY (`meta_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
 CREATE TABLE `metas` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `code` varchar(255) NOT NULL,
-  `name` varchar(255) NOT NULL,
-  `label_name` varchar(255) DEFAULT NULL,
-  `is_active` tinyint(1) NOT NULL DEFAULT 1,
-  `is_log` tinyint(1) NOT NULL DEFAULT 0,
-  `is_public` tinyint(1) NOT NULL DEFAULT 0,
-  `is_open` tinyint(1) NOT NULL DEFAULT 0,
-  `created_by` bigint(20) unsigned DEFAULT NULL,
-  `updated_by` bigint(20) unsigned DEFAULT NULL,
-  `ref_meta_id` bigint(20) unsigned DEFAULT NULL,
-  `description` text DEFAULT NULL,
-  `table_name` varchar(191) DEFAULT NULL,
-  `query_string` longtext DEFAULT NULL,
-  `json_config` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`json_config`)),
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `code` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `label_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `is_log` tinyint(1) NOT NULL DEFAULT '0',
+  `is_public` tinyint(1) NOT NULL DEFAULT '0',
+  `is_open` tinyint(1) NOT NULL DEFAULT '0',
+  `created_by` bigint unsigned DEFAULT NULL,
+  `updated_by` bigint unsigned DEFAULT NULL,
+  `ref_meta_id` bigint unsigned DEFAULT NULL,
+  `description` text COLLATE utf8mb4_unicode_ci,
+  `table_name` varchar(191) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `image_path` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `cover_path` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `query_string` longtext COLLATE utf8mb4_unicode_ci,
+  `json_config` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
-  `type_id` bigint(20) unsigned DEFAULT NULL,
-  `widget_id` bigint(20) unsigned DEFAULT NULL,
-  `load_expression_string` longtext DEFAULT NULL,
-  `event_expression_string` longtext DEFAULT NULL,
-  `before_save_expression_string` longtext DEFAULT NULL,
-  `after_save_expression_string` longtext DEFAULT NULL,
-  `var_fnc_expression_string` longtext DEFAULT NULL,
-  `service_url` varchar(2048) DEFAULT NULL,
-  `service_headers` text DEFAULT NULL,
-  `service_query` text DEFAULT NULL,
-  `service_list_path` varchar(255) DEFAULT NULL,
-  `service_total_path` varchar(255) DEFAULT NULL,
-  `service_record_path` varchar(255) DEFAULT NULL,
-  `service_update_method` varchar(10) DEFAULT NULL,
-  `service_list_body` text DEFAULT NULL,
+  `type_id` bigint unsigned DEFAULT NULL,
+  `widget_id` bigint unsigned DEFAULT NULL,
+  `load_expression_string` longtext COLLATE utf8mb4_unicode_ci,
+  `event_expression_string` longtext COLLATE utf8mb4_unicode_ci,
+  `before_save_expression_string` longtext COLLATE utf8mb4_unicode_ci,
+  `after_save_expression_string` longtext COLLATE utf8mb4_unicode_ci,
+  `var_fnc_expression_string` longtext COLLATE utf8mb4_unicode_ci,
+  `service_url` varchar(2048) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `service_headers` text COLLATE utf8mb4_unicode_ci,
+  `service_query` text COLLATE utf8mb4_unicode_ci,
+  `service_list_path` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `service_total_path` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `service_record_path` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `service_update_method` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `service_list_body` text COLLATE utf8mb4_unicode_ci,
   PRIMARY KEY (`id`),
   UNIQUE KEY `metas_code_unique` (`code`),
   KEY `metas_created_by_foreign` (`created_by`),
@@ -385,34 +487,36 @@ CREATE TABLE `metas` (
   KEY `metas_table_name_index` (`table_name`),
   CONSTRAINT `metas_ref_meta_id_foreign` FOREIGN KEY (`ref_meta_id`) REFERENCES `metas` (`id`) ON DELETE SET NULL,
   CONSTRAINT `metas_type_id_foreign` FOREIGN KEY (`type_id`) REFERENCES `meta_types` (`id`),
-  CONSTRAINT `metas_widget_id_foreign` FOREIGN KEY (`widget_id`) REFERENCES `widgets` (`id`) ON DELETE SET NULL
+  CONSTRAINT `metas_widget_id_foreign` FOREIGN KEY (`widget_id`) REFERENCES `widgets` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `metas_chk_1` CHECK (json_valid(`json_config`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `patch_installs` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `patch_code` varchar(100) DEFAULT NULL,
-  `patch_name` varchar(255) NOT NULL,
-  `description` text DEFAULT NULL,
-  `hash` varchar(64) NOT NULL,
-  `source` varchar(255) DEFAULT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `patch_code` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `patch_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `description` text COLLATE utf8mb4_unicode_ci,
+  `hash` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `source` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `released_at` timestamp NULL DEFAULT NULL,
-  `existing` varchar(10) NOT NULL,
-  `result` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL CHECK (json_valid(`result`)),
-  `package` longtext NOT NULL,
-  `installed_by` bigint(20) unsigned DEFAULT NULL,
+  `existing` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `result` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `package` longtext COLLATE utf8mb4_unicode_ci NOT NULL,
+  `installed_by` bigint unsigned DEFAULT NULL,
   `installed_at` timestamp NULL DEFAULT NULL,
   `rolled_back_at` timestamp NULL DEFAULT NULL,
-  `rolled_back_by` bigint(20) unsigned DEFAULT NULL,
+  `rolled_back_by` bigint unsigned DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `patch_installs_installed_by_foreign` (`installed_by`),
   KEY `patch_installs_rolled_back_by_foreign` (`rolled_back_by`),
-  KEY `patch_installs_hash_index` (`hash`)
+  KEY `patch_installs_hash_index` (`hash`),
+  CONSTRAINT `patch_installs_chk_1` CHECK (json_valid(`result`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `patch_metas` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `patch_id` bigint(20) unsigned NOT NULL,
-  `meta_id` bigint(20) unsigned NOT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `patch_id` bigint unsigned NOT NULL,
+  `meta_id` bigint unsigned NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `patch_metas_patch_id_meta_id_unique` (`patch_id`,`meta_id`),
   KEY `patch_metas_meta_id_foreign` (`meta_id`),
@@ -421,75 +525,80 @@ CREATE TABLE `patch_metas` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `patches` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `code` varchar(100) NOT NULL,
-  `name` varchar(255) NOT NULL,
-  `description` text DEFAULT NULL,
-  `with_used` tinyint(1) NOT NULL DEFAULT 0,
-  `data_tables` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`data_tables`)),
-  `status` varchar(10) NOT NULL DEFAULT 'draft',
-  `package` longtext DEFAULT NULL,
-  `hash` varchar(64) DEFAULT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `code` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `description` text COLLATE utf8mb4_unicode_ci,
+  `with_used` tinyint(1) NOT NULL DEFAULT '0',
+  `data_tables` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
+  `status` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'draft',
+  `package` longtext COLLATE utf8mb4_unicode_ci,
+  `hash` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `released_at` timestamp NULL DEFAULT NULL,
-  `released_by` bigint(20) unsigned DEFAULT NULL,
-  `created_by` bigint(20) unsigned DEFAULT NULL,
+  `released_by` bigint unsigned DEFAULT NULL,
+  `created_by` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `patches_code_unique` (`code`),
   KEY `patches_released_by_foreign` (`released_by`),
-  KEY `patches_created_by_foreign` (`created_by`)
+  KEY `patches_created_by_foreign` (`created_by`),
+  CONSTRAINT `patches_chk_1` CHECK (json_valid(`data_tables`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `record_log` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `meta_id` bigint(20) unsigned DEFAULT NULL,
-  `table_name` varchar(64) NOT NULL,
-  `record_id` bigint(20) unsigned NOT NULL,
-  `action` varchar(10) NOT NULL,
-  `changes` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`changes`)),
-  `snapshot` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`snapshot`)),
-  `user_id` bigint(20) unsigned DEFAULT NULL,
-  `source` varchar(20) NOT NULL DEFAULT 'form',
-  `batch_id` char(36) DEFAULT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `meta_id` bigint unsigned DEFAULT NULL,
+  `table_name` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `record_id` bigint unsigned NOT NULL,
+  `action` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `changes` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
+  `snapshot` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
+  `user_id` bigint unsigned DEFAULT NULL,
+  `source` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'form',
+  `batch_id` char(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `record_log_user_id_foreign` (`user_id`),
   KEY `record_log_table_name_record_id_id_index` (`table_name`,`record_id`,`id`),
   KEY `record_log_meta_id_created_at_index` (`meta_id`,`created_at`),
   KEY `record_log_batch_id_index` (`batch_id`),
-  CONSTRAINT `record_log_meta_id_foreign` FOREIGN KEY (`meta_id`) REFERENCES `metas` (`id`) ON DELETE SET NULL
+  CONSTRAINT `record_log_meta_id_foreign` FOREIGN KEY (`meta_id`) REFERENCES `metas` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `record_log_chk_1` CHECK (json_valid(`changes`)),
+  CONSTRAINT `record_log_chk_2` CHECK (json_valid(`snapshot`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `role_log` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `role_id` bigint(20) unsigned NOT NULL,
-  `action` varchar(10) NOT NULL,
-  `changes` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL CHECK (json_valid(`changes`)),
-  `user_id` bigint(20) unsigned DEFAULT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `role_id` bigint unsigned NOT NULL,
+  `action` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `changes` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `user_id` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `role_log_user_id_foreign` (`user_id`),
   KEY `role_log_role_id_id_index` (`role_id`,`id`),
-  CONSTRAINT `role_log_role_id_foreign` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`) ON DELETE CASCADE
+  CONSTRAINT `role_log_role_id_foreign` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `role_log_chk_1` CHECK (json_valid(`changes`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `roles` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `code` varchar(255) NOT NULL,
-  `name` varchar(255) NOT NULL,
-  `description` text DEFAULT NULL,
-  `features` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`features`)),
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `code` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `description` text COLLATE utf8mb4_unicode_ci,
+  `features` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `roles_code_unique` (`code`)
+  UNIQUE KEY `roles_code_unique` (`code`),
+  CONSTRAINT `roles_chk_1` CHECK (json_valid(`features`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `schedules` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `code` varchar(255) NOT NULL,
-  `name` varchar(255) NOT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `code` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -497,10 +606,10 @@ CREATE TABLE `schedules` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `session_values` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `path` varchar(100) NOT NULL,
-  `query` text NOT NULL,
-  `param` varchar(100) DEFAULT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `path` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `query` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `param` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -508,10 +617,10 @@ CREATE TABLE `session_values` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `site_domains` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `site_meta_id` bigint(20) unsigned NOT NULL,
-  `host` varchar(190) NOT NULL,
-  `is_primary` tinyint(1) NOT NULL DEFAULT 0,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `site_meta_id` bigint unsigned NOT NULL,
+  `host` varchar(190) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `is_primary` tinyint(1) NOT NULL DEFAULT '0',
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -521,18 +630,18 @@ CREATE TABLE `site_domains` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `site_releases` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `site_meta_id` bigint(20) unsigned NOT NULL,
-  `param_id` bigint(20) unsigned DEFAULT NULL,
-  `page_meta_id` bigint(20) unsigned DEFAULT NULL,
-  `path` varchar(255) DEFAULT NULL,
-  `snapshot` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`snapshot`)),
-  `hash` varchar(40) DEFAULT NULL,
-  `checks` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`checks`)),
-  `note` text DEFAULT NULL,
-  `restored_from_id` bigint(20) unsigned DEFAULT NULL,
-  `publish_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
-  `published_by` bigint(20) unsigned DEFAULT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `site_meta_id` bigint unsigned NOT NULL,
+  `param_id` bigint unsigned DEFAULT NULL,
+  `page_meta_id` bigint unsigned DEFAULT NULL,
+  `path` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `snapshot` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
+  `hash` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `checks` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
+  `note` text COLLATE utf8mb4_unicode_ci,
+  `restored_from_id` bigint unsigned DEFAULT NULL,
+  `publish_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `published_by` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -545,26 +654,49 @@ CREATE TABLE `site_releases` (
   CONSTRAINT `site_releases_page_meta_id_foreign` FOREIGN KEY (`page_meta_id`) REFERENCES `metas` (`id`) ON DELETE SET NULL,
   CONSTRAINT `site_releases_param_id_foreign` FOREIGN KEY (`param_id`) REFERENCES `meta_params` (`id`) ON DELETE SET NULL,
   CONSTRAINT `site_releases_restored_from_id_foreign` FOREIGN KEY (`restored_from_id`) REFERENCES `site_releases` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `site_releases_site_meta_id_foreign` FOREIGN KEY (`site_meta_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE
+  CONSTRAINT `site_releases_site_meta_id_foreign` FOREIGN KEY (`site_meta_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `site_releases_chk_1` CHECK (json_valid(`snapshot`)),
+  CONSTRAINT `site_releases_chk_2` CHECK (json_valid(`checks`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `site_visits` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `site_meta_id` bigint(20) unsigned NOT NULL,
-  `path` varchar(255) NOT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `site_meta_id` bigint unsigned NOT NULL,
+  `path` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `day` date NOT NULL,
-  `views` int(10) unsigned NOT NULL DEFAULT 0,
+  `views` int unsigned NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
   UNIQUE KEY `site_visits_site_meta_id_path_day_unique` (`site_meta_id`,`path`,`day`),
   KEY `site_visits_site_meta_id_day_index` (`site_meta_id`,`day`),
   CONSTRAINT `site_visits_site_meta_id_foreign` FOREIGN KEY (`site_meta_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
+CREATE TABLE `sms_messages` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `to_number` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `body` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'queued',
+  `send_before` datetime DEFAULT NULL,
+  `attempts` tinyint unsigned NOT NULL DEFAULT '0',
+  `provider` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `provider_id` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `error` text COLLATE utf8mb4_unicode_ci,
+  `source` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `record_table` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `record_id` bigint unsigned DEFAULT NULL,
+  `sent_at` datetime DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `sms_messages_record_table_record_id_index` (`record_table`,`record_id`),
+  KEY `sms_messages_status_index` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
 CREATE TABLE `tags` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `name` varchar(50) NOT NULL,
-  `color` varchar(20) DEFAULT NULL,
-  `created_by` bigint(20) unsigned DEFAULT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `color` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_by` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -573,13 +705,13 @@ CREATE TABLE `tags` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `translations` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `meta_id` bigint(20) unsigned NOT NULL,
-  `table_name` varchar(64) NOT NULL,
-  `row_id` bigint(20) unsigned NOT NULL,
-  `field` varchar(64) NOT NULL,
-  `locale` varchar(10) NOT NULL,
-  `value` text NOT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `meta_id` bigint unsigned NOT NULL,
+  `table_name` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `row_id` bigint unsigned NOT NULL,
+  `field` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `locale` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `value` text COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -589,15 +721,15 @@ CREATE TABLE `translations` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `user_notifications` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `user_id` bigint(20) unsigned NOT NULL,
-  `notification_meta_id` bigint(20) unsigned DEFAULT NULL,
-  `type` varchar(20) NOT NULL DEFAULT 'info',
-  `title` varchar(255) NOT NULL,
-  `body` text DEFAULT NULL,
-  `link` varchar(255) DEFAULT NULL,
-  `email_status` varchar(10) DEFAULT NULL,
-  `email_error` varchar(255) DEFAULT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` bigint unsigned NOT NULL,
+  `notification_meta_id` bigint unsigned DEFAULT NULL,
+  `type` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'info',
+  `title` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `body` text COLLATE utf8mb4_unicode_ci,
+  `link` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `email_status` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `email_error` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `emailed_at` timestamp NULL DEFAULT NULL,
   `read_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
@@ -608,21 +740,21 @@ CREATE TABLE `user_notifications` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `user_roles` (
-  `user_id` bigint(20) unsigned NOT NULL,
-  `role_id` bigint(20) unsigned NOT NULL,
+  `user_id` bigint unsigned NOT NULL,
+  `role_id` bigint unsigned NOT NULL,
   PRIMARY KEY (`user_id`,`role_id`),
   KEY `user_roles_role_id_foreign` (`role_id`),
   CONSTRAINT `user_roles_role_id_foreign` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `wfm_status` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `code` varchar(255) NOT NULL,
-  `name` varchar(255) NOT NULL,
-  `workflow_meta_id` bigint(20) unsigned NOT NULL,
-  `color` varchar(255) DEFAULT NULL,
-  `meta_id` bigint(20) unsigned DEFAULT NULL,
-  `label_name` varchar(255) DEFAULT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `code` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `workflow_meta_id` bigint unsigned NOT NULL,
+  `color` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `meta_id` bigint unsigned DEFAULT NULL,
+  `label_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `wfm_status_workflow_meta_id_code_unique` (`workflow_meta_id`,`code`),
   KEY `wfm_status_meta_id_foreign` (`meta_id`),
@@ -631,14 +763,14 @@ CREATE TABLE `wfm_status` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `wfm_status_log` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `workflow_meta_id` bigint(20) unsigned NOT NULL,
-  `record_id` bigint(20) unsigned NOT NULL,
-  `status_id` bigint(20) unsigned NOT NULL,
-  `created_by` bigint(20) unsigned DEFAULT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `workflow_meta_id` bigint unsigned NOT NULL,
+  `record_id` bigint unsigned NOT NULL,
+  `status_id` bigint unsigned NOT NULL,
+  `created_by` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
-  `prev_status_id` bigint(20) unsigned DEFAULT NULL,
-  `time_spent` bigint(20) unsigned DEFAULT NULL,
+  `prev_status_id` bigint unsigned DEFAULT NULL,
+  `time_spent` bigint unsigned DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `wfm_status_log_status_id_foreign` (`status_id`),
   KEY `wfm_status_log_created_by_foreign` (`created_by`),
@@ -650,11 +782,11 @@ CREATE TABLE `wfm_status_log` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `wfm_status_permissions` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `status_id` bigint(20) unsigned NOT NULL,
-  `role_id` bigint(20) unsigned NOT NULL,
-  `can_enter` tinyint(1) NOT NULL DEFAULT 0,
-  `can_see` tinyint(1) NOT NULL DEFAULT 0,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `status_id` bigint unsigned NOT NULL,
+  `role_id` bigint unsigned NOT NULL,
+  `can_enter` tinyint(1) NOT NULL DEFAULT '0',
+  `can_see` tinyint(1) NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
   UNIQUE KEY `wfm_status_permissions_status_id_role_id_unique` (`status_id`,`role_id`),
   KEY `wfm_status_permissions_role_id_foreign` (`role_id`),
@@ -663,15 +795,15 @@ CREATE TABLE `wfm_status_permissions` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `wfm_transition` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `prev_status_id` bigint(20) unsigned DEFAULT NULL,
-  `next_status_id` bigint(20) unsigned NOT NULL,
-  `criteria` text DEFAULT NULL,
-  `prev_id` bigint(20) unsigned DEFAULT NULL,
-  `next_id` bigint(20) unsigned DEFAULT NULL,
-  `source_id` bigint(20) unsigned DEFAULT NULL,
-  `is_transition` tinyint(1) NOT NULL DEFAULT 1,
-  `workflow_meta_id` bigint(20) unsigned NOT NULL,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `prev_status_id` bigint unsigned DEFAULT NULL,
+  `next_status_id` bigint unsigned NOT NULL,
+  `criteria` text COLLATE utf8mb4_unicode_ci,
+  `prev_id` bigint unsigned DEFAULT NULL,
+  `next_id` bigint unsigned DEFAULT NULL,
+  `source_id` bigint unsigned DEFAULT NULL,
+  `is_transition` tinyint(1) NOT NULL DEFAULT '1',
+  `workflow_meta_id` bigint unsigned NOT NULL,
   PRIMARY KEY (`id`),
   KEY `wfm_transition_prev_status_id_foreign` (`prev_status_id`),
   KEY `wfm_transition_next_status_id_foreign` (`next_status_id`),
@@ -688,24 +820,45 @@ CREATE TABLE `wfm_transition` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `widgets` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `code` varchar(255) NOT NULL,
-  `name` varchar(255) NOT NULL,
-  `category` varchar(255) NOT NULL DEFAULT 'Content',
-  `renderer` varchar(50) NOT NULL,
-  `template_meta_id` bigint(20) unsigned DEFAULT NULL,
-  `icon` varchar(255) DEFAULT NULL,
-  `description` text DEFAULT NULL,
-  `props` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`props`)),
-  `is_active` tinyint(1) NOT NULL DEFAULT 1,
-  `order_number` int(11) NOT NULL DEFAULT 0,
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `code` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `category` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Content',
+  `renderer` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `template_meta_id` bigint unsigned DEFAULT NULL,
+  `icon` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `description` text COLLATE utf8mb4_unicode_ci,
+  `props` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `order_number` int NOT NULL DEFAULT '0',
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `widgets_code_unique` (`code`),
   KEY `widgets_template_meta_id_foreign` (`template_meta_id`),
-  CONSTRAINT `widgets_template_meta_id_foreign` FOREIGN KEY (`template_meta_id`) REFERENCES `metas` (`id`) ON DELETE SET NULL
+  CONSTRAINT `widgets_template_meta_id_foreign` FOREIGN KEY (`template_meta_id`) REFERENCES `metas` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `widgets_chk_1` CHECK (json_valid(`props`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
+CREATE TRIGGER `config_user_value_check_insert` BEFORE INSERT ON `config_user_value` FOR EACH ROW BEGIN
+                    IF NEW.config_value_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM config_value v WHERE v.id = NEW.config_value_id AND v.config_id = NEW.config_id) THEN
+                        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'That value belongs to another setting.';
+                    END IF;
+                    IF NEW.config_value_id IS NULL AND (SELECT c.value_type FROM config c WHERE c.id = NEW.config_id) = 'integer'
+                       AND NOT (TRIM(COALESCE(NEW.value, '')) REGEXP '^[0-9]+$') THEN
+                        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This setting takes a whole number.';
+                    END IF;
+                END
+-- @@
+CREATE TRIGGER `config_user_value_check_update` BEFORE UPDATE ON `config_user_value` FOR EACH ROW BEGIN
+                    IF NEW.config_value_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM config_value v WHERE v.id = NEW.config_value_id AND v.config_id = NEW.config_id) THEN
+                        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'That value belongs to another setting.';
+                    END IF;
+                    IF NEW.config_value_id IS NULL AND (SELECT c.value_type FROM config c WHERE c.id = NEW.config_id) = 'integer'
+                       AND NOT (TRIM(COALESCE(NEW.value, '')) REGEXP '^[0-9]+$') THEN
+                        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'This setting takes a whole number.';
+                    END IF;
+                END
 -- @@
 INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('1', 'app', 'App', '1', 'An application with a menu that links to its screens.')
 -- @@
@@ -756,6 +909,8 @@ INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALU
 INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('624', 'screen', 'Screen', '1', 'A built-in screen of the system, such as market contracts, placed in an app’s menu like any other meta.')
 -- @@
 INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('673', 'structure', 'Structure', '1', 'A database table: its params are the columns. Apply to database creates the table, then adds and changes columns.')
+-- @@
+INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('675', 'menu_style', 'Menu style', '1', 'A look for an app’s side menu: background, edge, corners, gap, width and items. Made once, picked by any app.')
 -- @@
 INSERT INTO `languages` (`id`, `code`, `name`, `is_source`, `is_default`, `is_active`, `order_number`, `created_at`, `updated_at`) VALUES ('1', 'en', 'English', '1', '1', '1', '1', '2026-10-25 16:26:50', '2026-10-27 07:15:05')
 -- @@
@@ -1003,6 +1158,10 @@ INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_03_000032_creat
 -- @@
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_03_000033_add_data_tables_to_patches_table', 1)
 -- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_03_000034_create_eam_asset_audits', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_03_000035_add_eam_attachments', 1)
+-- @@
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000002_drop_foreign_keys_to_users', 1)
 -- @@
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000003_add_data_to_chat_messages_table', 1)
@@ -1010,5 +1169,103 @@ INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000003_add_d
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000004_add_position_to_meta_process_workflow_table', 1)
 -- @@
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000005_create_structure_meta_type', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000006_change_expression_string_to_text_on_meta_params_table', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000007_add_group_type_to_meta_params_table', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000008_create_consolidate_example', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000009_create_menu_style_meta_type', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000010_add_image_path_to_metas_table', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000011_create_builder_and_user_apps', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000012_add_cover_path_to_metas_table', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000013_drop_where_used_screen', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000014_drop_query_builder_screen', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000015_add_deleted_metas_screen', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000016_create_meta_library_tables', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000017_add_meta_library_screens', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000018_create_platform_management_app', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000019_create_website_management_app', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000020_split_user_management_pages', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000021_add_access_list_pages', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000022_add_workflows_page', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000023_create_salon_site_tables', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000024_create_salon_website_metas', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000025_create_salon_crm_tables', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000026_create_salon_crm_metas', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000027_create_salon_crm_demo_data', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000028_create_salon_setup_tables', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000029_create_salon_setup_metas', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000030_add_staff_bookings_to_salon', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000031_create_salon_booking_lookups', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000032_add_client_merge_to_salon', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000033_create_salon_client_merge_metas', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000034_normalize_salon_phones', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000035_move_salon_booking_logic_to_process_flows', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000036_create_sms_messages_table', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000037_add_salon_sms_reminders', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000038_add_salon_confirmation_texts', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000039_add_salon_client_lookup_to_new_booking', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000040_add_salon_start_limits', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000041_add_salon_booking_services_and_stylist_check', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000042_add_salon_booking_duplicate_services', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000043_salon_crm_sidebar_filters', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000044_add_salon_crm_appointments_tabs', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000045_add_salon_crm_setup_and_clients_tabs', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000046_move_salon_website_lists_into_tabs', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000047_create_config_tables', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000048_move_salon_settings_to_config', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000049_add_salon_booking_category_fill', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000050_add_salon_client_appointments_by_status', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000051_add_salon_calendar_duration_field', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000052_add_salon_calendar_stylist_rows', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000053_add_salon_calendar_sql_colors', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000054_create_meta_calendars_table', 1)
 -- @@
 SET FOREIGN_KEY_CHECKS = 1

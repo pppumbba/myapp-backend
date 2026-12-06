@@ -155,8 +155,8 @@ class GoogleLoginTest extends TestCase
 
     public function test_the_providers_say_whether_google_is_set_up(): void
     {
-        $this->getJson('/api/auth/providers')->assertExactJson(['google' => true]);
+        $this->getJson('/api/auth/providers')->assertExactJson(['google' => true, 'register' => true, 'single' => false]);
         config(['services.google.client_secret' => null]);
-        $this->getJson('/api/auth/providers')->assertExactJson(['google' => false]);
+        $this->getJson('/api/auth/providers')->assertExactJson(['google' => false, 'register' => true, 'single' => false]);
     }
 }

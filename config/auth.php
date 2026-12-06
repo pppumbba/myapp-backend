@@ -95,9 +95,20 @@ return [
     'passwords' => [
         'users' => [
             'provider' => 'users',
+            // Logins live in the main schema, with the users.
+            'connection' => 'main',
             'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
             'expire' => 60,
             'throttle' => 60,
+        ],
+
+        // Set-password links an administrator sends to people they add: a week to use one.
+        'invites' => [
+            'provider' => 'users',
+            'connection' => 'main',
+            'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
+            'expire' => 7 * 24 * 60,
+            'throttle' => 0,
         ],
     ],
 

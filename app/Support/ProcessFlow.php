@@ -107,14 +107,17 @@ class ProcessFlow
 
         self::$depth++;
         try {
-            if ($type === 'stage_query') {
-                return (object) ($values + ['affected' => StageQuery::run($step->process, $values, $actor)['affected']]);
-            }
-            if ($type === 'get') {
-                return MetaDataController::fillAs($actor, $step->process, $values);
-            }
+            // Saving the main form is the permission: the step runs with the flow's trust (Access::asFlowStep).
+            return Access::asFlowStep($step->process_id, function () use ($type, $step, $values, $actor) {
+                if ($type === 'stage_query') {
+                    return (object) ($values + ['affected' => StageQuery::run($step->process, $values, $actor)['affected']]);
+                }
+                if ($type === 'get') {
+                    return MetaDataController::fillAs($actor, $step->process, $values);
+                }
 
-            return RecordLog::as('process_flow', fn () => MetaDataController::storeAs($actor, $step->process, $values));
+                return RecordLog::as('process_flow', fn () => MetaDataController::storeAs($actor, $step->process, $values));
+            });
         } catch (Throwable $e) {
             abort(422, "{$step->process->name}: ".MetaDataController::failure($e));
         } finally {

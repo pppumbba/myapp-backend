@@ -142,6 +142,34 @@ class ProcessFlowTest extends TestCase
         $this->assertSame('Desks', $item->name);
     }
 
+    public function test_a_guest_saving_a_public_form_runs_its_steps_but_cannot_run_them_directly(): void
+    {
+        $query = Meta::create([
+            'code' => 'proc_rename_item', 'name' => 'Rename item', 'type_id' => DB::table('meta_types')->where('code', 'stage_query')->value('id'),
+            'query_string' => 'UPDATE proc_items SET name = :name WHERE id = :item_id', 'is_active' => true,
+        ]);
+        DB::table('meta_params')->insert([
+            ['main_meta_id' => $query->id, 'order_number' => 1, 'field_path' => 'item_id', 'param_name' => 'item_id', 'label_name' => 'Item', 'data_type' => 'integer', 'is_show' => true],
+            ['main_meta_id' => $query->id, 'order_number' => 2, 'field_path' => 'name', 'param_name' => 'name', 'label_name' => 'Name', 'data_type' => 'string', 'is_show' => true],
+        ]);
+        $this->putJson("/api/metas/{$this->requestForm}/process-flow", [
+            'steps' => [['key' => 'rename', 'process_id' => $query->id, 'behaviours' => [
+                ['source_path' => 'item_id', 'target_path' => 'item_id'],
+                ['source_path' => 'title', 'target_path' => 'name'],
+            ]]],
+            'transitions' => [],
+        ])->assertOk();
+        Meta::whereKey($this->requestForm)->update(['is_public' => true]);
+        $item = DB::table('proc_items')->value('id');
+        $this->app['auth']->forgetGuards();
+
+        $this->request('Renamed by a guest')->assertCreated()->assertJsonPath('_processes.0.process', 'Rename item');
+        $this->assertSame('Renamed by a guest', DB::table('proc_items')->where('id', $item)->value('name'));
+
+        $this->postJson("/api/metas/{$query->id}/run", ['params' => ['item_id' => $item, 'name' => 'Direct']])->assertUnauthorized();
+        $this->assertSame('Renamed by a guest', DB::table('proc_items')->where('id', $item)->value('name'));
+    }
+
     public function test_ports_list_what_each_meta_takes_in_and_passes_on(): void
     {
         $get = Meta::where('code', 'proc_order_get')->value('id');

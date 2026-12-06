@@ -41,6 +41,17 @@ class MetaDataTest extends TestCase
             ->assertJsonPath('data.0.name', 'Northwind Electronics');
     }
 
+    public function test_search_without_text_filters_looks_in_text_columns(): void
+    {
+        $grid = $this->metaId('proc_suppliers_grid');
+        Meta::find($grid)->params()->update(['is_criteria' => false]);
+
+        $this->getJson("/api/metas/{$grid}/data?search=Northwind")
+            ->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('data.0.name', 'Northwind Electronics');
+    }
+
     public function test_form_creates_updates_and_deletes_a_record(): void
     {
         $form = $this->metaId('proc_item_form');

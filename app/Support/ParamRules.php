@@ -55,6 +55,9 @@ class ParamRules
                 case 'datetime':
                     $rule[] = 'date';
                     break;
+                case 'time':
+                    $rule[] = 'regex:/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/';
+                    break;
                 case 'text':
                     $rule[] = 'string';
                     break;
@@ -70,6 +73,15 @@ class ParamRules
                 if (is_numeric($param->max_value)) {
                     $rule[] = 'max:'.$param->max_value;
                 }
+            }
+
+            // Dates and times: now/today (+ offset), another field ({starts_at}) or a fixed value.
+            if (in_array($param->data_type, DateLimit::TYPES, true) && (filled($param->min_value) || filled($param->max_value))) {
+                $labels = $params->mapWithKeys(fn (MetaParam $p) => [$p->field_path => $p->label_name ?: $p->param_name])->all();
+                $rule[] = new DateLimit(
+                    $param->data_type, $param->label_name ?: $param->param_name, $param->min_value, $param->max_value,
+                    $table, $key, $id, $column, $labels,
+                );
             }
 
             if ($param->is_unique && $prefix === '') {

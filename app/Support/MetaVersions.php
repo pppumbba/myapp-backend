@@ -69,6 +69,8 @@ class MetaVersions
             'notification' => ['table' => 'meta_notification_map', 'scope' => $own('notification_id'), 'self' => [], 'refs' => [
                 'meta_id' => ['metas', false], 'status_id' => ['wfm_status', false],
             ]],
+            // A calendar's settings (see HasCalendarSettings).
+            'calendar' => ['table' => 'meta_calendars', 'scope' => $own('meta_id'), 'self' => [], 'refs' => []],
             'tags' => ['table' => 'meta_tag_map', 'scope' => $own('meta_id'), 'self' => [], 'refs' => ['tag_id' => ['tags', true]]],
             // Texts in other languages (see Translations); row_id points into the table named by table_name, so it is last.
             'translations' => ['table' => 'translations', 'scope' => $own('meta_id'), 'self' => [], 'refs' => []],

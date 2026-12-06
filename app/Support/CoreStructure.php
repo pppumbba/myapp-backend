@@ -17,6 +17,45 @@ class CoreStructure
 
     public const STATEMENT_END = '-- @@';
 
+    /** The main schema's tables (users, logins, customers), for building the single edition's one database from nothing. */
+    public const MAIN_FILE = 'schema/main-core.sql';
+
+    /**
+     * The main schema's structure: its tables (no rows) and its own migrations marked as run. Keys
+     * into a customer's tables are left out (users.theme_meta_id → metas), as CustomerAdopt does.
+     */
+    public static function dumpMain(): string
+    {
+        $main = DB::connection('main');
+        $statements = ['SET FOREIGN_KEY_CHECKS = 0'];
+        foreach (config('customers.main_tables') as $table) {
+            if (! $main->selectOne('SELECT 1 AS found FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND TABLE_TYPE = ?', [$table, 'BASE TABLE'])) {
+                continue;
+            }
+            $create = array_values((array) $main->selectOne("SHOW CREATE TABLE `{$table}`"))[1];
+            $create = preg_replace('/ AUTO_INCREMENT=\d+/', '', $create);
+            $create = preg_replace_callback('/,\s*CONSTRAINT `[^`]+` FOREIGN KEY \([^)]*\) REFERENCES `([^`]+)` \([^)]*\)[^,\n]*/', fn (array $m) => in_array($m[1], config('customers.main_tables'), true) ? $m[0] : '', $create);
+            $statements[] = $create;
+        }
+        foreach (collect(glob(database_path('migrations/main/*.php')))->map(fn (string $f) => basename($f, '.php'))->sort() as $name) {
+            $statements[] = "INSERT INTO `migrations` (`migration`, `batch`) VALUES ('{$name}', 1)";
+        }
+        $statements[] = 'SET FOREIGN_KEY_CHECKS = 1';
+
+        return implode("\n".self::STATEMENT_END."\n", $statements)."\n";
+    }
+
+    /** Runs a structure file's statements on a connection. */
+    public static function run(string $connection, string $sql): void
+    {
+        $db = DB::connection($connection);
+        foreach (explode("\n".self::STATEMENT_END."\n", trim($sql)) as $statement) {
+            if (trim($statement) !== '') {
+                $db->unprepared($statement);
+            }
+        }
+    }
+
     public static function isCoreTable(string $table): bool
     {
         return ! in_array($table, [...config('customers.main_tables'), ...config('customers.app_tables')], true)
@@ -42,7 +81,12 @@ class CoreStructure
         foreach (DB::select('SHOW TRIGGERS') as $trigger) {
             if ($tables->contains($trigger->Table)) {
                 $create = (array) DB::selectOne("SHOW CREATE TRIGGER `{$trigger->Trigger}`");
-                $statements[] = preg_replace('/DEFINER=`[^`]*`@`[^`]*`\s*/', '', $create['SQL Original Statement']);
+                $sql = preg_replace('/DEFINER=`[^`]*`@`[^`]*`\s*/', '', $create['SQL Original Statement']);
+                // An app's trigger on a core table (salon re-keying on config_user_value) works on that app's tables: not in a new schema.
+                preg_match_all('/\b(?:UPDATE|INTO|FROM|JOIN)\s+`?(\w+)`?/i', (string) $trigger->Statement, $used);
+                if (collect($used[1])->every(fn (string $t) => $tables->contains($t) || in_array(strtoupper($t), ['NEW', 'OLD'], true))) {
+                    $statements[] = $sql;
+                }
             }
         }
 
