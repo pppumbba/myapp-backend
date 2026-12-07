@@ -240,9 +240,18 @@ class ExcelStructure
     private static function path(string $token): string
     {
         $file = self::DIR.'/'.self::checkToken($token);
-        abort_unless(Storage::disk('local')->exists($file), 404, 'That upload is gone (they are kept for a day). Upload the file again.');
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($file), 404, 'That upload is gone (they are kept for a day). Upload the file again.');
+        if (config('filesystems.disks.local.driver') === 'local') {
+            return $disk->path($file);
+        }
 
-        return Storage::disk('local')->path($file);
+        // In R2 (no path on this server): the reader gets a copy here, gone when the request ends.
+        $copy = (string) tempnam(sys_get_temp_dir(), 'xl');
+        file_put_contents($copy, $disk->get($file));
+        register_shutdown_function(fn () => @unlink($copy));
+
+        return $copy;
     }
 
     private static function checkToken(string $token): string

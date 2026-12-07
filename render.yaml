@@ -5,8 +5,8 @@ services:
   - type: web
     name: myapp-backend
     runtime: docker
-    # The free plan sleeps when idle, which also stops the queue worker and the scheduler.
-    plan: starter
+    # Free sleeps when idle (queue worker and scheduler stop) and loses uploads on restart; starter + a disk does not.
+    plan: free
     healthCheckPath: /up
     envVars:
       - key: APP_NAME
@@ -20,7 +20,7 @@ services:
       - key: APP_URL
         sync: false
       - key: FRONTEND_URL
-        value: http://localhost:5173
+        value: https://wand.chinzorigganbat555.workers.dev
       - key: LOG_CHANNEL
         value: stderr
       - key: LOG_LEVEL
@@ -31,11 +31,17 @@ services:
         sync: false
       - key: DB_PORT
         sync: false
+      # One schema holds the main tables and the first customer (empty start: app:single-setup).
       - key: DB_DATABASE
-        value: defaultdb
+        value: wand
+      - key: DB_MAIN_DATABASE
+        value: wand
       - key: DB_USERNAME
         value: avnadmin
       - key: DB_PASSWORD
+        sync: false
+      # Aiven only takes TLS: the text of its CA certificate (start.sh writes it to a file).
+      - key: MYSQL_CA_CERT
         sync: false
       - key: SESSION_DRIVER
         value: database
@@ -47,3 +53,12 @@ services:
         value: local
       - key: MAIL_MAILER
         value: log
+      # Cloudflare R2 for files (config/filesystems.php): without it uploads vanish on every restart of a free service.
+      - key: R2_BUCKET
+        value: wand-files
+      - key: R2_ENDPOINT
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false

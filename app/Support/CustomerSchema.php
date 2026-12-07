@@ -40,10 +40,14 @@ class CustomerSchema
         config(['cache.prefix' => self::$baseCachePrefix.'c'.$customer->id.'_']);
         Cache::forgetDriver(array_keys(config('cache.stores')));
 
-        // Files: the first customer keeps the root it always had, the others a folder of their own.
-        $root = storage_path('app/private');
+        // Files: the first customer keeps the root it always had, the others a folder of their own,
+        // on the server's disk or in the R2 bucket (where folders are always separated by /).
+        $root = self::filesBase();
         if ($customer->code !== config('customers.first_code')) {
-            $root .= DIRECTORY_SEPARATOR.($customer->files_folder ?? 'customers'.DIRECTORY_SEPARATOR.$customer->id);
+            $folder = $customer->files_folder ?? 'customers/'.$customer->id;
+            $root .= self::isLocalDisk()
+                ? DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $folder)
+                : '/'.str_replace('\\', '/', $folder);
         }
         config(['filesystems.disks.local.root' => $root]);
         Storage::forgetDisk('local');
@@ -80,8 +84,19 @@ class CustomerSchema
             config(['cache.prefix' => self::$baseCachePrefix]);
             Cache::forgetDriver(array_keys(config('cache.stores')));
         }
-        config(['filesystems.disks.local.root' => storage_path('app/private')]);
+        config(['filesystems.disks.local.root' => self::filesBase()]);
         Storage::forgetDisk('local');
         self::$current = null;
+    }
+
+    /** Where the files disk starts: storage/app/private on the server, the private folder in R2. */
+    private static function filesBase(): string
+    {
+        return (string) config('filesystems.disks.local.customer_base', storage_path('app/private'));
+    }
+
+    private static function isLocalDisk(): bool
+    {
+        return config('filesystems.disks.local.driver') === 'local';
     }
 }

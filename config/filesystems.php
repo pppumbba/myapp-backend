@@ -1,6 +1,6 @@
 <?php
 
-return [
+$config = [
 
     /*
     |--------------------------------------------------------------------------
@@ -33,6 +33,8 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
+            // What CustomerSchema puts each customer's own folder under (the root itself is the first customer's).
+            'customer_base' => storage_path('app/private'),
             'serve' => true,
             'throw' => false,
             'report' => false,
@@ -94,3 +96,27 @@ return [
     ],
 
 ];
+
+/*
+ * Cloudflare R2 (S3-compatible), when R2_BUCKET is set: the private disks become folders of one bucket, so
+ * uploads, PDFs and pictures outlive a server without a disk of its own (Render Free). public stays local.
+ */
+if (env('R2_BUCKET')) {
+    $r2 = fn (string $folder) => [
+        'driver' => 's3',
+        'key' => env('R2_ACCESS_KEY_ID'),
+        'secret' => env('R2_SECRET_ACCESS_KEY'),
+        'region' => 'auto',
+        'bucket' => env('R2_BUCKET'),
+        'endpoint' => env('R2_ENDPOINT'),
+        'use_path_style_endpoint' => true,
+        'root' => $folder,
+        'throw' => false,
+        'report' => false,
+    ];
+    $config['disks']['local'] = $r2('private') + ['customer_base' => 'private'];
+    $config['disks']['avatars'] = $r2('avatars');
+    $config['disks']['app-images'] = $r2('app-images');
+}
+
+return $config;
