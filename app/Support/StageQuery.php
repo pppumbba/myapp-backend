@@ -60,8 +60,8 @@ class StageQuery
                 DB::transaction($go);
             }
         } catch (QueryException $e) {
-            // A trigger's own refusal (SIGNAL SQLSTATE '45000') is already in words meant for people.
-            abort_if(($e->errorInfo[0] ?? null) === '45000', 422, (string) ($e->errorInfo[2] ?? ''));
+            // A trigger's own refusal (SQLSTATE 45000) is already in words meant for people.
+            abort_if(($refusal = DbDialect::refusal($e)) !== null, 422, (string) $refusal);
             $n = count($counts) + 1;
             abort(422, count($statements) > 1
                 ? __('Statement :number could not run: :error.', ['number' => $n, 'error' => $e->errorInfo[2] ?? $e->getPrevious()?->getMessage() ?? 'unknown error'])

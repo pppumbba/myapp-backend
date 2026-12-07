@@ -1150,7 +1150,9 @@ class QueryDesign
     private static function sqlOperator(string $op): string
     {
         return match ($op) {
-            'like', 'contains', 'starts', 'ends' => 'LIKE',
+            // Contains, starts and ends ignore case, as MySQL's LIKE does; PostgreSQL needs ILIKE for that.
+            'contains', 'starts', 'ends' => strtoupper(DbDialect::like()),
+            'like' => 'LIKE',
             'not_like' => 'NOT LIKE',
             default => $op,
         };
@@ -1223,13 +1225,13 @@ class QueryDesign
 
         return match (true) {
             $t === 'tinyint' && str_contains(strtolower($type), 'tinyint(1)'), in_array($t, ['bool', 'boolean'], true) => 'boolean',
-            // PDO's native_type names too (LONGLONG, NEWDECIMAL, BLOB…), for stored queries' columns.
+            // PDO's native_type names too: MySQL's (LONGLONG, NEWDECIMAL, BLOB…) and PostgreSQL's (int4, float8, bpchar…).
             str_contains($t, 'int'), in_array($t, ['long', 'longlong', 'short', 'tiny', 'integer'], true) => 'integer',
-            in_array($t, ['decimal', 'newdecimal', 'numeric', 'float', 'double', 'real', 'money'], true) => 'decimal',
+            in_array($t, ['decimal', 'newdecimal', 'numeric', 'float', 'float4', 'float8', 'double', 'real', 'money'], true) => 'decimal',
             $t === 'date' => 'date',
             in_array($t, ['datetime', 'timestamp', 'timestamptz'], true) => 'datetime',
-            $t === 'time' => 'time',
-            in_array($t, ['text', 'mediumtext', 'longtext', 'json', 'blob'], true) => 'text',
+            in_array($t, ['time', 'timetz'], true) => 'time',
+            in_array($t, ['text', 'mediumtext', 'longtext', 'json', 'jsonb', 'blob', 'bytea'], true) => 'text',
             default => 'string',
         };
     }

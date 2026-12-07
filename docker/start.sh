@@ -39,7 +39,11 @@ trap 'kill -TERM "$APACHE"' TERM INT
 # Customers as schemas: the main schema (users, logins) migrates on its own, then every customer's
 # schema. Before the database is adopted (php artisan customers:adopt, once, by hand) there are no
 # customers yet and the old single schema migrates as before.
-if [ -n "${DB_MAIN_DATABASE:-}" ]; then
+if [ -n "${DB_MAIN_DATABASE:-}" ] && ! as_web php artisan migrate:status --database=main --path=database/migrations/main >/dev/null 2>&1; then
+    # An empty database: migrate can't build MySQL from nothing, and a half-run would block the
+    # structure files. app:single-setup builds it from database/schema (once, by hand).
+    echo "EMPTY DATABASE: run php artisan app:single-setup --admin-email=... to build it." >&2
+elif [ -n "${DB_MAIN_DATABASE:-}" ]; then
     as_web php artisan migrate --database=main --path=database/migrations/main --force \
         || echo "MAIN MIGRATIONS FAILED. See the error above." >&2
     if ! as_web php artisan customers:migrate; then

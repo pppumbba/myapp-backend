@@ -31,6 +31,10 @@ class CustomerAdopt
 
     public static function run(string $name): Customer
     {
+        // Only databases from before customers need adopting, and those were all MySQL or MariaDB.
+        if (! DbDialect::isMysql()) {
+            throw new RuntimeException('Adopting works on MySQL and MariaDB only: PostgreSQL databases start with customers.');
+        }
         $source = (string) config('database.connections.customer.database');
         $main = (string) config('database.connections.main.database');
         if ($source === $main) {

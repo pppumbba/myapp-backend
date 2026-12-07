@@ -81,13 +81,28 @@ class AppImageTest extends TestCase
         Storage::disk('app-images')->assertMissing(basename($cover));
         Storage::disk('app-images')->assertExists(basename($icon));
 
-        $background = $this->post("/api/metas/{$app->id}/app-image", ['image' => $this->png(160, 90), 'kind' => 'background'])
-            ->assertOk()->assertJsonPath('image_path', $icon)->assertJsonPath('cover_path', null)->json('background_path');
-        $this->assertSame($background, $app->fresh()->background_path);
-        $this->deleteJson("/api/metas/{$app->id}/app-image?kind=background")->assertOk()->assertJsonPath('background_path', null);
-        Storage::disk('app-images')->assertMissing(basename($background));
+        // The background picture belongs to menu styles now.
+        $this->post("/api/metas/{$app->id}/app-image", ['image' => $this->png(160, 90), 'kind' => 'background'], ['Accept' => 'application/json'])->assertUnprocessable();
+        $this->assertNull($app->fresh()->background_path);
 
         $this->post("/api/metas/{$app->id}/app-image", ['image' => $this->png(96, 96), 'kind' => 'banner'], ['Accept' => 'application/json'])->assertUnprocessable();
+    }
+
+    public function test_a_menu_style_takes_the_background_picture_only(): void
+    {
+        $style = $this->meta('menu_style');
+
+        $background = $this->post("/api/metas/{$style->id}/app-image", ['image' => $this->png(160, 90), 'kind' => 'background'])
+            ->assertOk()->json('background_path');
+        $this->assertSame($background, $style->fresh()->background_path);
+        $this->assertSame($background, $this->getJson('/api/menu-styles')->assertOk()->json('styles.0.background_path'));
+
+        $this->post("/api/metas/{$style->id}/app-image", ['image' => $this->png(96, 96)], ['Accept' => 'application/json'])->assertOk();
+        $this->assertNull($style->fresh()->image_path);
+        $this->post("/api/metas/{$style->id}/app-image", ['image' => $this->png(96, 96), 'kind' => 'icon'], ['Accept' => 'application/json'])->assertUnprocessable();
+
+        $this->deleteJson("/api/metas/{$style->id}/app-image?kind=background")->assertOk()->assertJsonPath('background_path', null);
+        Storage::disk('app-images')->assertMissing(basename($background));
     }
 
     public function test_a_picture_a_copy_still_uses_is_kept(): void

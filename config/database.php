@@ -187,9 +187,17 @@ $config = [
  * Two connections over the driver picked by DB_CONNECTION: "main" holds users, logins and the
  * customer list; "customer" is the schema of the customer a request works in, switched per
  * request by App\Support\CustomerSchema. DB_MAIN_DATABASE falls back to DB_DATABASE.
+ *
+ * On PostgreSQL both live in the one database DB_DATABASE, as schemas: "customer" starts in
+ * DB_SCHEMA and "main" in DB_MAIN_SCHEMA (falls back to DB_SCHEMA), each set as its search_path.
  */
 $base = $config['connections'][env('DB_CONNECTION', 'sqlite')];
-$config['connections']['customer'] = $base;
-$config['connections']['main'] = ['database' => env('DB_MAIN_DATABASE', $base['database'])] + $base;
+if ($base['driver'] === 'pgsql') {
+    $config['connections']['customer'] = ['search_path' => env('DB_SCHEMA', 'public')] + $base;
+    $config['connections']['main'] = ['search_path' => env('DB_MAIN_SCHEMA', env('DB_SCHEMA', 'public'))] + $base;
+} else {
+    $config['connections']['customer'] = $base;
+    $config['connections']['main'] = ['database' => env('DB_MAIN_DATABASE', $base['database'])] + $base;
+}
 
 return $config;

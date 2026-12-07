@@ -54,8 +54,9 @@ class Customers
         $schema = config('customers.schema_prefix').Str::lower(Str::random(10));
         try {
             if ($real) {
-                $sql = (string) file_get_contents(config('customers.core_file'));
-                DB::connection('main')->statement("CREATE DATABASE `{$schema}`");
+                $sql = (string) file_get_contents(CoreStructure::coreFile());
+                // A database of its own on MySQL, a schema in the one database on PostgreSQL.
+                DB::connection('main')->statement((DbDialect::isPostgres() ? 'CREATE SCHEMA ' : 'CREATE DATABASE ').DbDialect::quote($schema, 'main'));
             }
             $customer = Customer::create(['code' => Customer::makeCode($name), 'name' => $name, 'schema_name' => $schema, 'created_by' => $owner->id]);
             CustomerUser::create(['customer_id' => $customer->id, 'user_id' => $owner->id, 'joined_at' => now()]);
@@ -77,7 +78,9 @@ class Customers
                 $customer->delete();
             }
             if ($real) {
-                DB::connection('main')->statement("DROP DATABASE IF EXISTS `{$schema}`");
+                DB::connection('main')->statement(DbDialect::isPostgres()
+                    ? 'DROP SCHEMA IF EXISTS '.DbDialect::quote($schema, 'main').' CASCADE'
+                    : 'DROP DATABASE IF EXISTS '.DbDialect::quote($schema, 'main'));
             }
             throw $e;
         }
@@ -98,17 +101,20 @@ class Customers
      */
     public static function createUsersView(Customer $customer): void
     {
-        $main = config('database.connections.main.database');
-        DB::connection('customer')->statement("CREATE OR REPLACE VIEW `users` AS
-            SELECT u.`id`, u.`name`, u.`email`, u.`avatar`, u.`theme_mode`, u.`ui_size`, u.`locale`, u.`created_at`, u.`updated_at`
-            FROM `{$main}`.`users` u
-            JOIN `{$main}`.`customer_users` cu ON cu.`user_id` = u.`id` AND cu.`customer_id` = ".(int) $customer->id);
+        // Quoted for the driver: `main`.`users` on MySQL, "main"."users" on PostgreSQL.
+        $q = fn (string $name) => DbDialect::quote($name);
+        $main = DbDialect::schemaOf('main');
+        $columns = implode(', ', array_map(fn (string $c) => 'u.'.$q($c), ['id', 'name', 'email', 'avatar', 'theme_mode', 'ui_size', 'locale', 'created_at', 'updated_at']));
+        DB::connection('customer')->statement('CREATE OR REPLACE VIEW '.$q('users')." AS
+            SELECT {$columns}
+            FROM ".$q($main).'.'.$q('users').' u
+            JOIN '.$q($main).'.'.$q('customer_users').' cu ON cu.'.$q('user_id').' = u.'.$q('id').' AND cu.'.$q('customer_id').' = '.(int) $customer->id);
     }
 
-    /** Separate schemas exist on MySQL and MariaDB; SQLite (tests) keeps one database. */
+    /** Separate schemas exist on MySQL and MariaDB (databases) and PostgreSQL (schemas); SQLite (tests) keeps one database. */
     private static function realSchemas(): bool
     {
-        return in_array(config('database.connections.customer.driver'), ['mysql', 'mariadb'], true);
+        return DbDialect::hasSchemas();
     }
 
     /** Letters and digits of invite codes: none that look alike (0/O, 1/I/L). */

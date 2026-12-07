@@ -11,6 +11,7 @@ use App\Models\WfmStatus;
 use App\Models\WfmStatusPermission;
 use App\Models\WfmTransition;
 use App\Support\Access;
+use App\Support\DbDialect;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -33,7 +34,7 @@ class AccessListController extends Controller
 
         $pairs = DB::table('user_roles')->when($roleId, fn ($q) => $q->where('role_id', $roleId))->get(['user_id', 'role_id']);
         $people = User::inCurrentCustomer()->whereIn('id', $pairs->pluck('user_id')->unique())
-            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', $this->like($search))->orWhere('email', 'like', $this->like($search))))
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', DbDialect::like(), $this->like($search))->orWhere('email', DbDialect::like(), $this->like($search))))
             ->get(['id', 'name', 'email', 'avatar'])->keyBy('id');
         $roles = Role::whereIn('id', $pairs->pluck('role_id')->unique())->get(['id', 'code', 'name'])->keyBy('id');
 
@@ -58,7 +59,7 @@ class AccessListController extends Controller
         $rows = MetaPermission::when($roleId, fn ($q) => $q->where('role_id', $roleId))->get();
         $metas = Meta::with('type:id,code,name')->whereIn('id', $rows->pluck('meta_id')->unique())
             ->when($type !== '', fn ($q) => $q->whereHas('type', fn ($t) => $t->where('code', $type)))
-            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', $this->like($search))->orWhere('code', 'like', $this->like($search))))
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', DbDialect::like(), $this->like($search))->orWhere('code', DbDialect::like(), $this->like($search))))
             ->get(['id', 'code', 'name', 'type_id'])->keyBy('id');
         $roles = Role::whereIn('id', $rows->pluck('role_id')->unique())->get(['id', 'code', 'name'])->keyBy('id');
 
@@ -159,7 +160,7 @@ class AccessListController extends Controller
         $search = trim((string) $request->query('search', ''));
 
         $workflows = Meta::whereHas('type', fn ($q) => $q->where('code', 'workflow'))
-            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', $this->like($search))->orWhere('code', 'like', $this->like($search))))
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', DbDialect::like(), $this->like($search))->orWhere('code', DbDialect::like(), $this->like($search))))
             ->orderBy('name')->get(['id', 'code', 'name', 'description']);
         $ids = $workflows->pluck('id');
         $statuses = WfmStatus::whereIn('workflow_meta_id', $ids)->orderBy('id')->get(['id', 'workflow_meta_id', 'code', 'name', 'label_name', 'color'])->groupBy('workflow_meta_id');

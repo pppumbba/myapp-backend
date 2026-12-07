@@ -11,6 +11,7 @@ use App\Support\CoreStructure;
 use App\Support\CustomerAdopt;
 use App\Support\Customers;
 use App\Support\CustomerSchema;
+use App\Support\DbDialect;
 use App\Support\Market\Companies;
 use App\Support\Market\Escrow;
 use App\Support\Market\Tenders;
@@ -95,13 +96,14 @@ Schedule::command('customers:each market:close-tenders --only='.config('customer
 
 /** Writes database/schema/customer-core.sql from this schema: what every new customer schema starts from. */
 Artisan::command('customers:dump-main', function () {
-    file_put_contents(database_path(CoreStructure::MAIN_FILE), CoreStructure::dumpMain());
-    $this->info('Wrote '.database_path(CoreStructure::MAIN_FILE));
+    // MySQL's file, or PostgreSQL's own (CoreStructure::mainFile).
+    file_put_contents(CoreStructure::mainFile(), CoreStructure::dumpMain());
+    $this->info('Wrote '.CoreStructure::mainFile());
 })->purpose('Write the main schema structure the single edition builds an empty database from');
 
 Artisan::command('customers:dump-core', function () {
-    file_put_contents(database_path(CoreStructure::FILE), CoreStructure::dump());
-    $this->info('Wrote '.database_path(CoreStructure::FILE));
+    file_put_contents(CoreStructure::coreFile(), CoreStructure::dump());
+    $this->info('Wrote '.CoreStructure::coreFile());
 })->purpose('Write the core structure new customer schemas are made from');
 
 /**
@@ -185,22 +187,24 @@ Artisan::command('app:single-setup {--name= : The organisation\'s name} {--admin
 
     // An empty database: built from the structure files (migrate can't build one from nothing).
     if (! Schema::connection('customer')->hasTable('metas')) {
-        if (config('database.connections.main.database') !== config('database.connections.customer.database')) {
-            $this->error('For one database, set DB_MAIN_DATABASE to the same name as DB_DATABASE (or leave it out).');
+        if (DbDialect::schemaOf('main') !== DbDialect::schemaOf('customer')) {
+            $this->error(DbDialect::isPostgres()
+                ? 'For one schema, set DB_MAIN_SCHEMA to the same name as DB_SCHEMA (or leave it out).'
+                : 'For one database, set DB_MAIN_DATABASE to the same name as DB_DATABASE (or leave it out).');
 
             return 1;
         }
         $this->line('Empty database: building it from database/schema.');
         if (! Schema::connection('main')->hasTable('users')) {
-            CoreStructure::run('main', (string) file_get_contents(database_path(CoreStructure::MAIN_FILE)));
+            CoreStructure::run('main', (string) file_get_contents(CoreStructure::mainFile()));
         }
-        CoreStructure::load((string) file_get_contents(config('customers.core_file')));
+        CoreStructure::load((string) file_get_contents(CoreStructure::coreFile()));
     }
 
     $customer = Customers::only() ?? Customer::create([
         'code' => config('customers.first_code'),
         'name' => $this->option('name') ?: config('app.name'),
-        'schema_name' => (string) config('database.connections.customer.database'),
+        'schema_name' => DbDialect::schemaOf('customer'),
     ]);
     $user = User::where('email', $email)->first()
         ?? User::startAccount(['name' => $this->option('admin-name') ?: Str::before($email, '@'), 'email' => $email, 'password' => Str::random(40)]);

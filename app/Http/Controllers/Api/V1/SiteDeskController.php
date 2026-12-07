@@ -9,6 +9,7 @@ use App\Models\MetaType;
 use App\Models\SiteDomain;
 use App\Models\SiteRelease;
 use App\Support\Access;
+use App\Support\DbDialect;
 use App\Support\Sites;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -77,7 +78,7 @@ class SiteDeskController extends Controller
         $status = $data['status'] ?? 'all';
         $query = SiteRelease::with('publisher:id,name')->whereIn('site_meta_id', $sites->pluck('id'))
             ->when($data['site_id'] ?? null, fn ($q, $id) => $q->where('site_meta_id', $id))
-            ->when(trim($data['q'] ?? '') !== '', fn ($q) => $q->where(fn ($q) => $q->where('path', 'like', '%'.trim($data['q']).'%')->orWhere('note', 'like', '%'.trim($data['q']).'%')));
+            ->when(trim($data['q'] ?? '') !== '', fn ($q) => $q->where(fn ($q) => $q->where('path', DbDialect::like(), '%'.trim($data['q']).'%')->orWhere('note', DbDialect::like(), '%'.trim($data['q']).'%')));
         $counts = ['scheduled' => (clone $query)->where('publish_at', '>', now())->count(), 'history' => (clone $query)->where('publish_at', '<=', now())->count()];
         $query = match ($status) {
             'scheduled' => $query->where('publish_at', '>', now())->orderBy('publish_at'),

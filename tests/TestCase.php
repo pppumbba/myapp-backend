@@ -7,6 +7,7 @@ use App\Models\MetaPermission;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\CustomerSchema;
+use App\Support\DbDialect;
 use App\Support\Market\Dan\DanDriver;
 use App\Support\Market\Pay\PaymentDriver;
 use App\Support\Market\Pay\QPayDriver;
@@ -29,8 +30,9 @@ abstract class TestCase extends BaseTestCase
         $this->app->bind(DanDriver::class, fn () => new TestDanDriver);
         $this->app->bind(PaymentDriver::class, fn () => config('market.payments.driver') === 'qpay' ? new QPayDriver : new TestPaymentDriver);
 
+        // On PostgreSQL the test customer is the schema the tests run in: there is no schema named test.
         if (in_array(RefreshDatabase::class, class_uses_recursive($this), true)) {
-            $this->testCustomer = Customer::create(['code' => 'test', 'name' => 'Test', 'schema_name' => 'test']);
+            $this->testCustomer = Customer::create(['code' => 'test', 'name' => 'Test', 'schema_name' => DbDialect::isPostgres() ? DbDialect::schemaOf() : 'test']);
             CustomerSchema::use($this->testCustomer);
         }
     }

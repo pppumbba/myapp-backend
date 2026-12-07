@@ -475,5 +475,8 @@
   "You have an account at :app.": "Та :app-д бүртгэлтэй.",
   "Choose your password to sign in.": "Нэвтрэхийн тулд нууц үгээ сонгоно уу.",
   "Set password": "Нууц үг тохируулах",
-  "The link works for :days days. Ask your administrator for a new one if it runs out.": "Холбоос :days хоног ажиллана. Хугацаа дуусвал админаасаа шинийг авна уу."
+  "The link works for :days days. Ask your administrator for a new one if it runs out.": "Холбоос :days хоног ажиллана. Хугацаа дуусвал админаасаа шинийг авна уу.",
+  "Only apps and menu styles have a picture.": "Зөвхөн апп болон цэсний загвар зурагтай.",
+  "The background picture is set on a menu style, not on the app.": "Арын зургийг аппад биш, цэсний загвар дээр тохируулна.",
+  "Only apps have an icon and a cover.": "Зөвхөн апп дүрс болон нүүр зурагтай."
 }

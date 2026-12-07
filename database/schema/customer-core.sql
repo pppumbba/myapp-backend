@@ -458,6 +458,7 @@ CREATE TABLE `metas` (
   `table_name` varchar(191) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `image_path` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `cover_path` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `background_path` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `query_string` longtext COLLATE utf8mb4_unicode_ci,
   `json_config` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin,
   `created_at` timestamp NULL DEFAULT NULL,
@@ -839,6 +840,34 @@ CREATE TABLE `widgets` (
   CONSTRAINT `widgets_template_meta_id_foreign` FOREIGN KEY (`template_meta_id`) REFERENCES `metas` (`id`) ON DELETE SET NULL,
   CONSTRAINT `widgets_chk_1` CHECK (json_valid(`props`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
+CREATE FUNCTION `config_get`(p_code VARCHAR(191)) RETURNS text CHARSET utf8mb4 COLLATE utf8mb4_unicode_ci
+    READS SQL DATA
+BEGIN
+                DECLARE v TEXT DEFAULT NULL;
+                SELECT COALESCE(cv.value, u.value) INTO v
+FROM config c
+JOIN config_user_value u ON u.config_id = c.id AND u.user_id IS NULL
+LEFT JOIN config_value cv ON cv.id = u.config_value_id AND cv.config_id = c.id
+WHERE c.code = p_code
+ORDER BY  u.id
+LIMIT 1;
+                RETURN v;
+            END
+-- @@
+CREATE FUNCTION `config_get_user`(p_code VARCHAR(191), p_user BIGINT UNSIGNED) RETURNS text CHARSET utf8mb4 COLLATE utf8mb4_unicode_ci
+    READS SQL DATA
+BEGIN
+                DECLARE v TEXT DEFAULT NULL;
+                SELECT COALESCE(cv.value, u.value) INTO v
+FROM config c
+JOIN config_user_value u ON u.config_id = c.id AND (u.user_id = p_user OR u.user_id IS NULL)
+LEFT JOIN config_value cv ON cv.id = u.config_value_id AND cv.config_id = c.id
+WHERE c.code = p_code
+ORDER BY u.user_id IS NULL, u.id
+LIMIT 1;
+                RETURN v;
+            END
 -- @@
 CREATE TRIGGER `config_user_value_check_insert` BEFORE INSERT ON `config_user_value` FOR EACH ROW BEGIN
                     IF NEW.config_value_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM config_value v WHERE v.id = NEW.config_value_id AND v.config_id = NEW.config_id) THEN
@@ -1267,5 +1296,9 @@ INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000052_add_s
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000053_add_salon_calendar_sql_colors', 1)
 -- @@
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000054_create_meta_calendars_table', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_05_000001_add_background_path_to_metas_table', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_07_000001_add_subgrids_to_eam_asset_register', 1)
 -- @@
 SET FOREIGN_KEY_CHECKS = 1

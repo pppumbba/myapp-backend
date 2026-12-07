@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Chat;
 use App\Models\ChatMessage;
 use App\Models\User;
+use App\Support\DbDialect;
 use App\Support\Realtime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -214,7 +215,7 @@ class ChatController extends Controller
     {
         $q = trim((string) $request->query('q', ''));
         $people = User::inCurrentCustomer()->whereKeyNot($request->user()->id)
-            ->when($q !== '', fn ($query) => $query->where(fn ($w) => $w->where('name', 'like', '%'.addcslashes($q, '%_\\').'%')->orWhere('email', 'like', '%'.addcslashes($q, '%_\\').'%')))
+            ->when($q !== '', fn ($query) => $query->where(fn ($w) => $w->where('name', DbDialect::like(), '%'.addcslashes($q, '%_\\').'%')->orWhere('email', DbDialect::like(), '%'.addcslashes($q, '%_\\').'%')))
             ->orderBy('name')->limit(20)->get(['id', 'name', 'email', 'avatar']);
 
         return response()->json($people);
@@ -229,7 +230,9 @@ class ChatController extends Controller
         }
         $rows = ChatMessage::query()->with('user:id,name,avatar')->whereIn('kind', ['text', 'record'])
             ->whereIn('chat_id', DB::table('chat_members')->where('user_id', $request->user()->id)->select('chat_id'))
-            ->where(fn ($w) => $w->where('body', 'like', $like = '%'.addcslashes($q, '%_\\').'%')->orWhere('data', 'like', $like))
+            // data is JSON: PostgreSQL searches it as text.
+            ->where(fn ($w) => $w->where('body', DbDialect::like(), $like = '%'.addcslashes($q, '%_\\').'%')
+                ->orWhere(DbDialect::isPostgres() ? DB::raw('data::text') : 'data', DbDialect::like(), $like))
             ->orderByDesc('id')->limit(30)->get();
 
         return response()->json($rows->map(fn (ChatMessage $m) => $this->message($m)));

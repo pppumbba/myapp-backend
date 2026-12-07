@@ -13,6 +13,7 @@ use App\Support\Autonumber;
 use App\Support\Consolidate;
 use App\Support\Contents;
 use App\Support\Criteria;
+use App\Support\DbDialect;
 use App\Support\Documents;
 use App\Support\ExternalService;
 use App\Support\FilterLookups;
@@ -69,6 +70,12 @@ class MetaDataController extends Controller
     /** A statement shows every row up to this many; past it, it says to narrow the filters. */
     public const STATEMENT_ROWS = 5000;
 
+    /** Page sizes a grid may offer (json_config.page_sizes), as in the frontend's PAGE_SIZE_CHOICES. */
+    public const PAGE_SIZE_CHOICES = [10, 20, 25, 50, 100, 200, 500];
+
+    /** A grid without pages (json_config.pagination false) lists up to this many records at once. */
+    public const NO_PAGES_MAX = 1000;
+
     /** An Excel export holds up to this many rows; past it, it says to narrow the filters. */
     public const EXPORT_ROWS = 50000;
 
@@ -86,7 +93,7 @@ class MetaDataController extends Controller
     public function index(Request $request, Meta $meta): JsonResponse
     {
         Access::requireRecords($request->user(), $meta);
-        $perPage = min(max((int) $request->query('per_page', 20), 1), 100);
+        $perPage = min(max((int) $request->query('per_page', 20), 1), self::maxPerPage($meta));
         if (ExternalService::uses($meta)) {
             $sort = $request->query('sort');
 
@@ -454,7 +461,7 @@ class MetaDataController extends Controller
         if ($search !== '' && $texts->isNotEmpty()) {
             $query->where(function ($q) use ($texts, $search) {
                 foreach ($texts as $column) {
-                    $q->orWhere($column, 'like', '%'.$search.'%');
+                    $q->orWhere($column, DbDialect::like(), '%'.$search.'%');
                 }
             });
         }
@@ -470,7 +477,7 @@ class MetaDataController extends Controller
             match (true) {
                 in_array($param->data_type, ['date', 'datetime'], true) => $query->whereDate($column, $value),
                 $param->data_type === 'boolean' => $query->where($column, filter_var($value, FILTER_VALIDATE_BOOLEAN)),
-                $this->isText($param) && ! isset($borrowed[$column]) => $query->where($column, 'like', '%'.$value.'%'),
+                $this->isText($param) && ! isset($borrowed[$column]) => $query->where($column, DbDialect::like(), '%'.$value.'%'),
                 default => $query->where($column, $value),
             };
         }
@@ -554,6 +561,21 @@ class MetaDataController extends Controller
         $source = $this->source($meta, true);
 
         return response()->json((object) Autonumber::preview($source['table'], $source['params'], $this->filters($request, 'values')));
+    }
+
+    /**
+     * The most records one request may list: 100, more when the grid offers bigger page sizes
+     * (json_config.page_sizes, up to 500), and NO_PAGES_MAX when it has no pages at all.
+     */
+    private static function maxPerPage(Meta $meta): int
+    {
+        $config = $meta->json_config ?? [];
+        if (($config['pagination'] ?? true) === false) {
+            return self::NO_PAGES_MAX;
+        }
+        $sizes = array_intersect((array) ($config['page_sizes'] ?? []), self::PAGE_SIZE_CHOICES);
+
+        return max([100, ...$sizes]);
     }
 
     /** Text the user types (not a lookup or a list of options), matched with "contains". */
@@ -722,7 +744,7 @@ class MetaDataController extends Controller
             $e instanceof ValidationException => collect($e->errors())->flatten()->implode(' '),
             $e instanceof HttpResponseException => collect($e->getResponse()->getData(true)['errors'] ?? [])->flatten()->implode(' ') ?: 'The form refused this record.',
             $e instanceof HttpExceptionInterface => $e->getMessage(),
-            $e instanceof QueryException && ($e->errorInfo[0] ?? null) === '45000' => (string) $e->errorInfo[2],
+            $e instanceof QueryException && DbDialect::refusal($e) !== null => DbDialect::refusal($e),
             default => 'Something went wrong: '.$e->getMessage(),
         };
     }
@@ -1212,9 +1234,9 @@ class MetaDataController extends Controller
         try {
             return $callback();
         } catch (QueryException $e) {
-            // A trigger's own refusal (SIGNAL SQLSTATE '45000') says why in words meant for people.
-            if (($e->errorInfo[0] ?? null) === '45000') {
-                abort(422, (string) $e->errorInfo[2]);
+            // A trigger's own refusal (SQLSTATE 45000) says why in words meant for people.
+            if (($refusal = DbDialect::refusal($e)) !== null) {
+                abort(422, $refusal);
             }
             $message = str_contains($e->getMessage(), 'foreign key') || str_contains($e->getMessage(), 'FOREIGN KEY')
                 ? 'Other records still use this one, so it cannot be changed or deleted.'

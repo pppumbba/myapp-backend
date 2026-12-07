@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Storage;
  * The customer a request (or job, or command) works in. use() points the "customer" connection at
  * that customer's schema, gives the cache a per-customer prefix and files a per-customer folder,
  * so nothing of one customer is read under another. On SQLite (tests) both connections are one database and only the rest
- * switches.
+ * switches. On PostgreSQL a customer is a schema in the one database: its search_path switches.
  */
 class CustomerSchema
 {
@@ -28,11 +28,12 @@ class CustomerSchema
             return;
         }
         self::$baseCachePrefix ??= (string) config('cache.prefix');
-        self::$baseDatabase ??= (string) config('database.connections.customer.database');
+        // The database on MySQL, the search_path on PostgreSQL (DbDialect::schemaKey).
+        $key = 'database.connections.customer.'.DbDialect::schemaKey();
+        self::$baseDatabase ??= (string) config($key);
 
-        if (config('database.connections.customer.driver') !== 'sqlite'
-            && config('database.connections.customer.database') !== $customer->schema_name) {
-            config(['database.connections.customer.database' => $customer->schema_name]);
+        if (config('database.connections.customer.driver') !== 'sqlite' && config($key) !== $customer->schema_name) {
+            config([$key => $customer->schema_name]);
             DB::purge('customer');
         }
 
@@ -70,8 +71,9 @@ class CustomerSchema
     /** No customer: the connection, cache and files go back to where they were before any. */
     public static function forget(): void
     {
-        if (self::$baseDatabase !== null && config('database.connections.customer.database') !== self::$baseDatabase) {
-            config(['database.connections.customer.database' => self::$baseDatabase]);
+        $key = 'database.connections.customer.'.DbDialect::schemaKey();
+        if (self::$baseDatabase !== null && config($key) !== self::$baseDatabase) {
+            config([$key => self::$baseDatabase]);
             DB::purge('customer');
         }
         if (self::$baseCachePrefix !== null) {

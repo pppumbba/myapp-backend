@@ -56,7 +56,7 @@ class MenuStyleTest extends TestCase
         $this->assertSame($a->id, $styles[0]['id']);
         $this->assertSame([
             'background' => 'surface', 'edge' => 'shadow', 'radius' => 'none', 'gap' => 0, 'width' => 'default', 'item' => 'pill', 'frame' => false,
-            'gradient' => ['from' => 'brand', 'to' => '#ec4899', 'angle' => 135], 'glass' => false, 'backdrop' => null,
+            'gradient' => ['from' => 'brand', 'to' => '#ec4899', 'angle' => 135], 'glass' => false, 'glass_kind' => 'frost', 'backdrop' => null,
         ], $styles[0]['menu']);
     }
 
@@ -82,6 +82,7 @@ class MenuStyleTest extends TestCase
         $this->putJson("/api/metas/{$style->id}/menu-style", ['menu' => ['radius' => 'huge']])->assertStatus(422);
         $this->putJson("/api/metas/{$style->id}/menu-style", ['menu' => ['gap' => 5]])->assertStatus(422);
         $this->putJson("/api/metas/{$style->id}/menu-style", ['menu' => ['background' => 'blue']])->assertStatus(422);
+        $this->putJson("/api/metas/{$style->id}/menu-style", ['menu' => ['glass_kind' => 'chrome']])->assertStatus(422);
         $grid = Meta::where('code', 'proc_items_grid')->first();
         $this->putJson("/api/metas/{$grid->id}/menu-style", ['menu' => []])->assertStatus(422);
     }
@@ -95,6 +96,7 @@ class MenuStyleTest extends TestCase
             'background' => 'gradient',
             'gradient' => ['from' => 'brand', 'to' => '#EC4899', 'angle' => 45],
             'glass' => 1,
+            'glass_kind' => 'liquid',
             'backdrop' => ['from' => '#0EA5E9', 'to' => 'brand', 'angle' => 180],
         ]])->assertOk();
 
@@ -102,6 +104,7 @@ class MenuStyleTest extends TestCase
         $this->assertSame('gradient', $menu['background']);
         $this->assertSame(['from' => 'brand', 'to' => '#ec4899', 'angle' => 45], $menu['gradient']);
         $this->assertTrue($menu['glass']);
+        $this->assertSame('liquid', $menu['glass_kind']);
         $this->assertSame(['from' => '#0ea5e9', 'to' => 'brand', 'angle' => 180], $menu['backdrop']);
     }
 

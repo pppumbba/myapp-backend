@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Support\Access;
 use App\Support\Customers;
 use App\Support\CustomerSchema;
+use App\Support\DbDialect;
 use App\Support\PasswordLinks;
 use App\Support\RoleLog;
 use Illuminate\Http\JsonResponse;
@@ -87,7 +88,7 @@ class UserController extends Controller
         $search = trim((string) $request->query('search', ''));
 
         return response()->json(User::inCurrentCustomer()->with('roles:id,code,name')
-            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%")))
+            ->when($search !== '', fn ($q) => $q->where(fn ($q) => $q->where('name', DbDialect::like(), "%{$search}%")->orWhere('email', DbDialect::like(), "%{$search}%")))
             ->orderBy('name')
             ->paginate(50, ['id', 'name', 'email', 'avatar', 'created_at']));
     }

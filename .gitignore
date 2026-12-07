@@ -28,3 +28,4 @@ Thumbs.db
 /docker/server/.env
 /docker/server/aiven-ca.pem
 .superpowers/
+.env.pgsql

@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Schema;
  *  - config_user_value: what a setting is set to. user_id NULL is the value for everyone; a row
  *    with a user_id is that person's own. It holds a typed `value`, or a pick (config_value_id).
  *
- * MySQL: config_get(code) gives the value for everyone, config_get_user(code, user_id) a person's
+ * MySQL and PostgreSQL: config_get(code) gives the value for everyone, config_get_user(code, user_id) a person's
  * own else everyone's, for queries, triggers and stage queries. A trigger keeps a pick within its
  * own setting and an integer setting a whole number.
  */
@@ -45,6 +45,11 @@ return new class extends Migration
             $table->timestamps();
         });
 
+        if (DB::getDriverName() === 'pgsql') {
+            $this->upPostgres();
+
+            return;
+        }
         if (! in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
             return;
         }
@@ -89,8 +94,49 @@ return new class extends Migration
         }
     }
 
+    /** The same functions and checks on PostgreSQL: one trigger function fired before inserts and updates. */
+    private function upPostgres(): void
+    {
+        $value = <<<'SQL'
+            SELECT COALESCE(cv.value, u.value)
+            FROM config c
+            JOIN config_user_value u ON u.config_id = c.id AND %s
+            LEFT JOIN config_value cv ON cv.id = u.config_value_id AND cv.config_id = c.id
+            WHERE c.code = p_code
+            ORDER BY %s u.id
+            LIMIT 1
+            SQL;
+        DB::unprepared('CREATE OR REPLACE FUNCTION config_get(p_code varchar) RETURNS text LANGUAGE sql STABLE AS $$ '
+            .sprintf($value, 'u.user_id IS NULL', '').' $$');
+        DB::unprepared('CREATE OR REPLACE FUNCTION config_get_user(p_code varchar, p_user bigint) RETURNS text LANGUAGE sql STABLE AS $$ '
+            .sprintf($value, '(u.user_id = p_user OR u.user_id IS NULL)', 'u.user_id IS NULL,').' $$');
+
+        DB::unprepared(<<<'SQL'
+            CREATE OR REPLACE FUNCTION config_user_value_check() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF NEW.config_value_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM config_value v WHERE v.id = NEW.config_value_id AND v.config_id = NEW.config_id) THEN
+                    RAISE EXCEPTION 'That value belongs to another setting.' USING ERRCODE = '45000';
+                END IF;
+                IF NEW.config_value_id IS NULL AND (SELECT c.value_type FROM config c WHERE c.id = NEW.config_id) = 'integer'
+                   AND NOT (TRIM(COALESCE(NEW.value, '')) ~ '^[0-9]+$') THEN
+                    RAISE EXCEPTION 'This setting takes a whole number.' USING ERRCODE = '45000';
+                END IF;
+                RETURN NEW;
+            END
+            $$
+            SQL);
+        DB::unprepared('DROP TRIGGER IF EXISTS config_user_value_check ON config_user_value');
+        DB::unprepared('CREATE TRIGGER config_user_value_check BEFORE INSERT OR UPDATE ON config_user_value FOR EACH ROW EXECUTE FUNCTION config_user_value_check()');
+    }
+
     public function down(): void
     {
+        if (DB::getDriverName() === 'pgsql') {
+            DB::unprepared('DROP TRIGGER IF EXISTS config_user_value_check ON config_user_value');
+            DB::unprepared('DROP FUNCTION IF EXISTS config_user_value_check()');
+            DB::unprepared('DROP FUNCTION IF EXISTS config_get_user(varchar, bigint)');
+            DB::unprepared('DROP FUNCTION IF EXISTS config_get(varchar)');
+        }
         if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
             foreach (['config_user_value_check_insert', 'config_user_value_check_update'] as $trigger) {
                 DB::unprepared("DROP TRIGGER IF EXISTS {$trigger}");

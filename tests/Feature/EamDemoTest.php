@@ -162,6 +162,23 @@ class EamDemoTest extends TestCase
         $this->assertSame([$truck], array_values(array_unique(array_map('intval', array_column($rows, 'asset_id')))));
     }
 
+    public function test_the_asset_register_nests_each_assets_records_and_they_keep_to_that_asset(): void
+    {
+        $register = $this->metaId('eam_assets_grid');
+        $subgrids = collect($this->getJson("/api/metas/{$register}/params")->assertOk()->json())->where('data_type', 'subgrid')->keyBy('field_path');
+
+        $this->assertSame(['work_orders', 'pm_plans', 'meter_readings'], $subgrids->keys()->all());
+        $this->assertSame(['asset_id' => 'id'], $subgrids['work_orders']['json_config']['params']);
+        $this->assertSame('nested', $subgrids['work_orders']['json_config']['display']);
+
+        // What the opened row sends: its id as filter[asset_id].
+        $truck = $this->assetId('Delivery truck 1');
+        $grid = $subgrids['work_orders']['ref_meta_id'];
+        $rows = $this->getJson("/api/metas/{$grid}/data?filter[asset_id]={$truck}&per_page=100")->assertOk()->json('data');
+        $this->assertCount(2, $rows);
+        $this->assertSame([$truck], array_values(array_unique(array_map('intval', array_column($rows, 'asset_id')))));
+    }
+
     public function test_the_overview_charts_read(): void
     {
         $this->getJson('/api/metas/'.$this->metaId('eam_chart_in_service').'/chart')->assertOk();

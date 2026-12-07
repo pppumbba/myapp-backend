@@ -184,7 +184,8 @@ class EamDemoSeeder extends Seeder
         $assetLookup = $this->meta('eam_assets_lookup', 'Assets (pick list)', 'datagrid', 'eam_assets', 'Every asset, for picking one.');
         $this->params($assetLookup, $assetColumns);
         $asset = ['is_select' => true, 'ref_meta_id' => $assetLookup->id, 'render_type' => 'lookup', 'display_field' => 'name'];
-        $hiddenAsset = ['is_required' => true, 'is_show' => false];
+        // A hidden criterion, so a subgrid's filter[asset_id] (the asset register's) reaches it too.
+        $hiddenAsset = ['is_required' => true, 'is_show' => false, 'is_criteria' => true];
 
         // Maintenance: work orders with the parts they used as lines.
         $partForm = $this->meta('eam_work_order_part_form', 'Work order part', 'form', 'eam_work_order_parts', 'One part used on a work order.');
@@ -433,7 +434,14 @@ class EamDemoSeeder extends Seeder
             'drilldown' => ['meta_id' => $workspace->id, 'params' => ['id' => 'id'], 'label' => 'Open workspace'],
         ]);
         $this->actions($assetGrid, $assetForm);
-        $this->params($assetGrid, $assetColumns);
+        // Each asset's work orders, PM plans and meter readings open inside its row (its expand arrow).
+        $nested = fn (Meta $grid) => ['ref_meta_id' => $grid->id, 'json_config' => ['params' => ['asset_id' => 'id'], 'display' => 'nested']];
+        $this->params($assetGrid, [
+            ...$assetColumns,
+            ['work_orders', 'Work orders', 'subgrid', $nested($assetWorkOrders)],
+            ['pm_plans', 'PM plans', 'subgrid', $nested($assetPlans)],
+            ['meter_readings', 'Meter readings', 'subgrid', $nested($assetReadings)],
+        ]);
 
         $dashboard = $this->dashboard($categoryGrid, $locationGrid, $assetLookup, $assetGrid, $workOrderGrid);
 

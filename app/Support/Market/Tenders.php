@@ -14,6 +14,7 @@ use App\Models\TenderEvent;
 use App\Models\TenderFile;
 use App\Models\TenderItem;
 use App\Models\User;
+use App\Support\DbDialect;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -470,8 +471,8 @@ class Tenders
     public static function listOpen(array $filters): LengthAwarePaginator
     {
         $query = Tender::where('status', 'open')
-            ->when($filters['q'] ?? null, fn ($q, $text) => $q->where(fn ($w) => $w->where('title', 'like', "%{$text}%")
-                ->orWhere('code', 'like', "%{$text}%")->orWhere('description', 'like', "%{$text}%")))
+            ->when($filters['q'] ?? null, fn ($q, $text) => $q->where(fn ($w) => $w->where('title', DbDialect::like(), "%{$text}%")
+                ->orWhere('code', DbDialect::like(), "%{$text}%")->orWhere('description', DbDialect::like(), "%{$text}%")))
             ->when($filters['category_id'] ?? null, fn ($q, $id) => $q->where('category_id', $id))
             ->when($filters['type'] ?? null, fn ($q, $type) => $q->where('type', $type));
 

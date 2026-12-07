@@ -1,4 +1,4 @@
-# The API on our own server (Hetzner Cloud): the same image as Render, behind Caddy for HTTPS.
+# The API on our own server (Oracle Cloud; before that Hetzner): the same image as Render, behind Caddy for HTTPS.
 # Uploads and PDFs live in the app-storage volume, the database in mysql-data, so both survive
 # restarts and deploys. Run from docker/server: docker compose up -d --build
 services:
@@ -12,7 +12,7 @@ services:
       CENTRIFUGO_API_KEY: ${CENTRIFUGO_API_KEY}
       CENTRIFUGO_SECRET: ${CENTRIFUGO_SECRET}
       # The MySQL below (these win over .env.production). Schema names are the ones the data came
-      # with (move-db.sh): DB_MAIN_DATABASE holds users and logins, DB_DATABASE is the first customer's.
+      # with (move-db.sh), or both "wand" for an empty start (setup.sh): DB_MAIN_DATABASE holds users and logins, DB_DATABASE is the first customer's.
       DB_CONNECTION: mysql
       DB_HOST: mysql
       DB_PORT: 3306
@@ -38,6 +38,8 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       DB_PASSWORD: ${DB_PASSWORD}
+      DB_DATABASE: ${DB_DATABASE:-laravel_adopt_customertest}
+      DB_MAIN_DATABASE: ${DB_MAIN_DATABASE:-laravel_main_customertest}
     volumes:
       - mysql-data:/var/lib/mysql
       - ./mysql-init:/docker-entrypoint-initdb.d:ro

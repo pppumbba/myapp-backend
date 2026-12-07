@@ -8,6 +8,7 @@ use App\Models\SiteRelease;
 use App\Models\User;
 use App\Models\Widget;
 use App\Support\CustomerSchema;
+use App\Support\DbDialect;
 use App\Support\SiteChecks;
 use App\Support\Sites;
 use Illuminate\Database\Migrations\Migration;
@@ -67,7 +68,7 @@ return new class extends Migration
         }
 
         // Sites claims the domain for the current customer: the one whose schema this is.
-        $customer = Customer::where('schema_name', config('database.connections.customer.database'))->first();
+        $customer = Customer::where('schema_name', DbDialect::schemaOf())->first();
         if (! $customer) {
             return;
         }

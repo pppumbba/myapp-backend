@@ -27,23 +27,28 @@ class MenuStyles
 
     public const WIDTHS = ['narrow', 'default', 'wide'];
 
-    public const ITEMS = ['pill', 'bar', 'plain'];
+    public const ITEMS = ['pill', 'bar', 'sideline', 'underline', 'plain'];
+
+    /** What glass does to the backdrop: frost blurs it, liquid bends it at the edges (WebGL, LiquidGlass.tsx). */
+    public const GLASS_KINDS = ['frost', 'liquid'];
 
     /** The Classic menu. */
     public const BASE = [
         'background' => 'surface', 'edge' => 'line', 'radius' => 'none', 'gap' => 0, 'width' => 'default', 'item' => 'pill', 'frame' => false,
-        'gradient' => ['from' => 'brand', 'to' => '#ec4899', 'angle' => 135], 'glass' => false, 'backdrop' => null,
+        'gradient' => ['from' => 'brand', 'to' => '#ec4899', 'angle' => 135], 'glass' => false, 'glass_kind' => 'frost', 'backdrop' => null,
     ];
 
     /**
      * Every active menu style, by name.
      *
-     * @return list<array{id: int, code: string, name: string, menu: array}>
+     * Each carries its background picture (metas.background_path, see AppImageController), behind the screens of the apps using it.
+     *
+     * @return list<array{id: int, code: string, name: string, menu: array, background_path: ?string}>
      */
     public static function all(): array
     {
         return Meta::where('type_id', MetaType::where('code', 'menu_style')->value('id'))->where('is_active', true)->orderBy('name')->get()
-            ->map(fn (Meta $m) => ['id' => $m->id, 'code' => $m->code, 'name' => $m->name, 'menu' => self::of($m)])->values()->all();
+            ->map(fn (Meta $m) => ['id' => $m->id, 'code' => $m->code, 'name' => $m->name, 'menu' => self::of($m), 'background_path' => $m->background_path])->values()->all();
     }
 
     /** A menu style meta's settings, each filled in. */
@@ -74,6 +79,7 @@ class MenuStyles
         $pick('gap', self::GAPS, is_numeric($input['gap'] ?? null) ? (int) $input['gap'] : null);
         $pick('width', self::WIDTHS, $input['width'] ?? null);
         $pick('item', self::ITEMS, $input['item'] ?? null);
+        $pick('glass_kind', self::GLASS_KINDS, $input['glass_kind'] ?? null);
 
         if (isset($input['background'])) {
             $value = $input['background'];
