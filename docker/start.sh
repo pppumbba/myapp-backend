@@ -14,7 +14,13 @@ CA_FILE="${MYSQL_CA_FILE:-/etc/secrets/aiven-ca.pem}"
 if [ -f "$CA_FILE" ]; then
     cp "$CA_FILE" storage/mysql-ca.pem
 elif [ -n "$MYSQL_CA_CERT" ]; then
-    printf '%s\n' "$MYSQL_CA_CERT" > storage/mysql-ca.pem
+    # Pasted into a dashboard, the text may keep its quotes, carry \n as two characters or lose its
+    # line breaks: each marker goes back on its own line and the base64 between them one chunk a line.
+    printf '%s\n' "$MYSQL_CA_CERT" \
+        | sed -e 's/^"//' -e 's/"$//' -e 's/\\n/\n/g' \
+        | sed -e 's/-----BEGIN CERTIFICATE-----/\n&\n/g' -e 's/-----END CERTIFICATE-----/\n&\n/g' \
+        | sed -e '/-----/!s/[[:space:]]\+/\n/g' \
+        | sed -e '/^[[:space:]]*$/d' > storage/mysql-ca.pem
 fi
 if [ -f storage/mysql-ca.pem ]; then
     chmod 644 storage/mysql-ca.pem
