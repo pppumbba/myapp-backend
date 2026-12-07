@@ -38,6 +38,9 @@ class R2StorageTest extends TestCase
             $this->assertSame('https://acct.r2.cloudflarestorage.com', $disks[$disk]['endpoint']);
             $this->assertSame($folder, $disks[$disk]['root']);
         }
+        // Cloudflare also shows the endpoint with /<bucket> on the end: only the account's address is used.
+        $withBucket = $this->filesystemsWith(['R2_ENDPOINT' => 'https://acct.r2.cloudflarestorage.com/wand-files'] + self::R2)['disks'];
+        $this->assertSame('https://acct.r2.cloudflarestorage.com', $withBucket['local']['endpoint']);
         $this->assertSame('local', $disks['public']['driver']);
     }
 

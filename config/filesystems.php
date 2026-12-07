@@ -108,7 +108,8 @@ if (env('R2_BUCKET')) {
         'secret' => env('R2_SECRET_ACCESS_KEY'),
         'region' => 'auto',
         'bucket' => env('R2_BUCKET'),
-        'endpoint' => env('R2_ENDPOINT'),
+        // The account's address only: Cloudflare also shows it with /<bucket> on the end, which would double the bucket.
+        'endpoint' => preg_replace('#^(https?://[^/]+).*$#', '$1', (string) env('R2_ENDPOINT')),
         'use_path_style_endpoint' => true,
         'root' => $folder,
         'throw' => false,
