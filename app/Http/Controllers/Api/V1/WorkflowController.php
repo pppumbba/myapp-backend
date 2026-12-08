@@ -13,6 +13,7 @@ use App\Models\WfmTransition;
 use App\Support\Access;
 use App\Support\Criteria;
 use App\Support\Notifier;
+use App\Support\Realtime;
 use App\Support\Translations;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -216,6 +217,7 @@ class WorkflowController extends Controller
             ]);
 
         UserNotification::insert($notifications->all());
+        Realtime::notified($notifications->pluck('user_id'));
     }
 
     /**

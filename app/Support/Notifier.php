@@ -133,6 +133,7 @@ class Notifier
         foreach ($rows->chunk(500) as $chunk) {
             UserNotification::insert($chunk->all());
         }
+        Realtime::notified($rows->pluck('user_id'));
 
         if ($email && $rows->isNotEmpty()) {
             // The rows just written: queued for this rule at this moment, for these people.

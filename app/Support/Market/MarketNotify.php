@@ -4,6 +4,7 @@ namespace App\Support\Market;
 
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Support\Realtime;
 
 /** Tells a user about something on the market, in their notifications. */
 class MarketNotify
@@ -18,5 +19,6 @@ class MarketNotify
             'body' => $body,
             'link' => $link,
         ]);
+        Realtime::notified([$to->id]);
     }
 }

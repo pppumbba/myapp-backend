@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -52,6 +53,21 @@ class Realtime
         } catch (Throwable $e) {
             Log::warning('Realtime broadcast failed: '.$e->getMessage());
         }
+    }
+
+    /**
+     * Tells these users' browsers they have new notifications, once the rows are committed (at
+     * once outside a transaction), so the bell counts again instead of waiting for its next poll.
+     *
+     * @param  iterable<int|string>  $userIds
+     */
+    public static function notified(iterable $userIds): void
+    {
+        $ids = array_values(array_unique(array_map('intval', is_array($userIds) ? $userIds : iterator_to_array($userIds, false))));
+        if (! self::enabled() || $ids === []) {
+            return;
+        }
+        DB::afterCommit(fn () => self::toUsers($ids, ['notifications' => true]));
     }
 
     /**

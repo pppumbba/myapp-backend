@@ -4,13 +4,33 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Support\Market\MarketNotify;
+use App\Support\Realtime;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class NotificationTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_a_new_notification_is_pushed_to_its_user_once_the_save_commits(): void
+    {
+        Http::fake();
+        config(['services.centrifugo' => ['url' => 'http://centrifugo:8000', 'api_key' => 'key', 'secret' => 'secret', 'ws_url' => null]]);
+        $user = User::factory()->create();
+
+        DB::transaction(function () use ($user) {
+            MarketNotify::send($user, 'Your offer was opened');
+            Http::assertNothingSent();
+        });
+
+        Http::assertSent(fn (Request $request) => $request->url() === 'http://centrifugo:8000/api/broadcast'
+            && $request['channels'] === [Realtime::channel($user->id)] && $request['data'] === ['notifications' => true]);
+    }
 
     public function test_users_read_and_clear_only_their_own_notifications(): void
     {
