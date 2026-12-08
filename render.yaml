@@ -3,8 +3,10 @@
 # Values marked sync: false are typed in the Render dashboard when the Blueprint is applied.
 services:
   - type: web
-    name: myapp-backend
+    name: wand-service
     runtime: docker
+    # Next to the Aiven database (Singapore): from Ohio every query crossed the Pacific (12 s a request).
+    region: singapore
     # Free sleeps when idle (queue worker and scheduler stop) and loses uploads on restart; starter + a disk does not.
     plan: free
     healthCheckPath: /up
@@ -62,3 +64,40 @@ services:
         sync: false
       - key: R2_SECRET_ACCESS_KEY
         sync: false
+      # Chat push through the wand-push service below (App\Support\Realtime); without these the browsers poll.
+      # CENTRIFUGO_URL: https://<wand-push>.onrender.com, CENTRIFUGO_WS_URL: wss://<wand-push>.onrender.com/connection/websocket.
+      - key: CENTRIFUGO_URL
+        sync: false
+      - key: CENTRIFUGO_WS_URL
+        sync: false
+      - key: CENTRIFUGO_API_KEY
+        sync: false
+      - key: CENTRIFUGO_SECRET
+        sync: false
+
+  # Centrifugo for chat push, from its own image. Same region as the API (Singapore). Free sleeps
+  # when idle: a browser opening the app wakes it, broadcasts give up after 2 s meanwhile and the
+  # browsers catch up by polling. Both free services share the workspace's 750 free hours a month.
+  - type: web
+    name: wand-push
+    runtime: image
+    image:
+      url: docker.io/centrifugo/centrifugo:v6.10.1
+    dockerCommand: centrifugo
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    envVars:
+      # The same two values as the API's CENTRIFUGO_SECRET and CENTRIFUGO_API_KEY.
+      - key: CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY
+        sync: false
+      - key: CENTRIFUGO_HTTP_API_KEY
+        sync: false
+      - key: CENTRIFUGO_CLIENT_ALLOWED_ORIGINS
+        value: https://wand.chinzorigganbat555.workers.dev
+      - key: CENTRIFUGO_HTTP_SERVER_PORT
+        value: "10000"
+      - key: CENTRIFUGO_HEALTH_ENABLED
+        value: "true"
+      - key: CENTRIFUGO_LOG_LEVEL
+        value: warn
