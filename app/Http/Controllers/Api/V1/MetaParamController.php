@@ -13,6 +13,7 @@ use App\Support\DateLimit;
 use App\Support\FilterLookups;
 use App\Support\Formula;
 use App\Support\GridReuse;
+use App\Support\QuickColumns;
 use App\Support\Translations;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -63,6 +64,27 @@ class MetaParamController extends Controller
         $param = MetaParam::create($data);
 
         return response()->json($param, 201);
+    }
+
+    /**
+     * POST /metas/{meta}/params/from-query {sql} — a column for each column the query returns
+     * that the meta doesn't have yet (by field path). Admins only: it runs the SQL as written.
+     */
+    public function fromQuery(Request $request, Meta $meta): JsonResponse
+    {
+        Access::requireAdmin($request->user());
+        $data = $request->validate(['sql' => ['required', 'string', 'max:20000']]);
+
+        return response()->json(QuickColumns::add($meta, QuickColumns::fromQuery($data['sql'], $request->user())));
+    }
+
+    /** POST /metas/{meta}/params/from-excel {file} — a column for each header of the first sheet the meta doesn't have yet. */
+    public function fromExcel(Request $request, Meta $meta): JsonResponse
+    {
+        Access::requireDesign($request->user(), $meta);
+        $request->validate(['file' => ['required', 'file', 'max:20480', 'extensions:xlsx,csv']]);
+
+        return response()->json(QuickColumns::add($meta, QuickColumns::fromExcel($request->file('file'))));
     }
 
     /** GET /params/{param} */

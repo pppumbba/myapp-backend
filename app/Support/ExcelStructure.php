@@ -274,7 +274,7 @@ class ExcelStructure
     }
 
     /** The type a column's values suggest: every one an integer, a number, a date, else text. */
-    private static function guess(array $values): string
+    public static function guess(array $values): string
     {
         $values = array_values(array_filter($values, fn ($v) => $v !== null && trim((string) $v) !== ''));
         if (! $values) {

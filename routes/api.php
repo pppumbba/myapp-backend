@@ -278,6 +278,8 @@ Route::middleware(['auth:sanctum', 'customer'])->group(function () {
     // Tags saying what metas are for: anyone adds one, admins rename and remove them.
     Route::apiResource('tags', TagController::class)->except('show');
     Route::apiResource('metas.params', MetaParamController::class)->shallow()->except('index')->middlewareFor(['store', 'update', 'destroy'], 'meta.version');
+    Route::post('/metas/{meta}/params/from-query', [MetaParamController::class, 'fromQuery'])->middleware('meta.version');
+    Route::post('/metas/{meta}/params/from-excel', [MetaParamController::class, 'fromExcel'])->middleware('meta.version');
 
     // A datagrid's toolbar buttons and the forms they open.
     Route::middleware('meta.version')->group(function () {
