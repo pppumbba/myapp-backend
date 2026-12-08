@@ -14,6 +14,7 @@ use App\Support\Access;
 use App\Support\Criteria;
 use App\Support\Notifier;
 use App\Support\Realtime;
+use App\Support\RoleLog;
 use App\Support\Translations;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -42,7 +43,7 @@ class WorkflowController extends Controller
 
         return response()->json([
             'statuses' => $statuses,
-            'transitions' => WfmTransition::where('workflow_meta_id', $meta->id)->orderBy('id')->get(),
+            'transitions' => WfmTransition::where('workflow_meta_id', $meta->id)->with('roles')->orderBy('id')->get(),
             'layout' => $meta->json_config['layout'] ?? (object) [],
         ]);
     }
@@ -98,8 +99,13 @@ class WorkflowController extends Controller
         Access::requireAdmin($request->user());
         $this->workflow($meta);
         $data = $this->transitionData($request, $meta);
+        $roleIds = $this->moveRoles($request);
+        $transition = WfmTransition::create($data + ['workflow_meta_id' => $meta->id]);
+        if ($roleIds !== null) {
+            $this->setMoveRoles($transition, $roleIds, $request);
+        }
 
-        return response()->json(WfmTransition::create($data + ['workflow_meta_id' => $meta->id]), 201);
+        return response()->json($transition->load('roles'), 201);
     }
 
     /** PUT /wfm-transitions/{transition} */
@@ -107,9 +113,15 @@ class WorkflowController extends Controller
     {
         Access::requireAdmin($request->user());
         $meta = Meta::findOrFail($transition->workflow_meta_id);
-        $transition->update($this->transitionData($request, $meta, $transition));
+        $roleIds = $this->moveRoles($request);
+        DB::transaction(function () use ($request, $meta, $transition, $roleIds) {
+            $transition->update($this->transitionData($request, $meta, $transition));
+            if ($roleIds !== null) {
+                $this->setMoveRoles($transition, $roleIds, $request);
+            }
+        });
 
-        return response()->json($transition);
+        return response()->json($transition->fresh()->load('roles'));
     }
 
     /** DELETE /wfm-transitions/{transition} */
@@ -158,6 +170,7 @@ class WorkflowController extends Controller
             $transition = WfmTransition::where('workflow_meta_id', $meta->id)->find($data['transition_id']);
             abort_if(! $transition, 422, 'That transition is not part of this workflow.');
             abort_unless(Access::canEnter($request->user(), $transition->next_status_id), 403, "You don't have permission to move records into that status.");
+            abort_unless(Access::canMove($request->user(), $transition), 403, "You don't have permission to use this move.");
             [$allowed, $reason] = $this->allowed($transition, $row, $request, $data['source_id'] ?? null);
             abort_unless($allowed, 422, $reason);
 
@@ -194,9 +207,10 @@ class WorkflowController extends Controller
      */
     private function notifyNext(Request $request, Meta $meta, WfmTransition $transition, int $id, ?int $source): void
     {
-        $nextStatuses = WfmTransition::where('workflow_meta_id', $meta->id)->where('is_transition', true)
-            ->where('prev_status_id', $transition->next_status_id)->pluck('next_status_id');
-        $roles = WfmStatusPermission::whereIn('status_id', $nextStatuses)->where('can_enter', true)->pluck('role_id');
+        $nextMoves = WfmTransition::where('workflow_meta_id', $meta->id)->where('is_transition', true)
+            ->where('prev_status_id', $transition->next_status_id)->get(['id', 'next_status_id']);
+        $roles = WfmStatusPermission::whereIn('status_id', $nextMoves->pluck('next_status_id'))->where('can_enter', true)->pluck('role_id')
+            ->merge(DB::table('wfm_transition_roles')->whereIn('transition_id', $nextMoves->pluck('id'))->pluck('role_id'))->unique()->values();
         if ($roles->isEmpty()) {
             return;
         }
@@ -298,6 +312,9 @@ class WorkflowController extends Controller
         if (! Access::canEnter($user, $t->next_status_id)) {
             return [false, 'Your role cannot move records into this status.'];
         }
+        if (! Access::canMove($user, $t)) {
+            return [false, 'Your role cannot use this move.'];
+        }
         $vars = (array) $row + Criteria::userVars($user);
         try {
             return Criteria::passes($t->criteria, $vars) ? [true, null] : [false, "Needs: {$t->criteria}"];
@@ -317,6 +334,33 @@ class WorkflowController extends Controller
             'color' => ['nullable', 'string', 'max:30'],
             'meta_id' => ['nullable', 'integer', 'exists:metas,id'],
         ]);
+    }
+
+    /**
+     * The role_ids sent for a move (who may use it), or null when not sent.
+     *
+     * @return list<int>|null
+     */
+    private function moveRoles(Request $request): ?array
+    {
+        if (! $request->has('role_ids')) {
+            return null;
+        }
+        $data = $request->validate([
+            'role_ids' => ['present', 'array'],
+            'role_ids.*' => ['integer', 'distinct', 'exists:roles,id'],
+        ]);
+
+        return array_values(array_map('intval', $data['role_ids']));
+    }
+
+    /** Sets who may use a move, and writes the change in each role's log. */
+    private function setMoveRoles(WfmTransition $transition, array $roleIds, Request $request): void
+    {
+        $before = $transition->roles()->pluck('roles.id')->map(fn ($id) => (int) $id)->all();
+        $transition->roles()->sync($roleIds);
+        $transition->unsetRelation('roles');
+        RoleLog::moves($transition, $before, $roleIds, $request->user());
     }
 
     private function transitionData(Request $request, Meta $workflow, ?WfmTransition $current = null): array

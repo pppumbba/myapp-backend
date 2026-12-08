@@ -6,6 +6,7 @@ use App\Models\Meta;
 use App\Models\MetaPermission;
 use App\Models\User;
 use App\Models\WfmStatusPermission;
+use App\Models\WfmTransition;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -204,6 +205,17 @@ class Access
         }
 
         return $rules;
+    }
+
+    /** Whether the user may use this move: it names no roles, or one of theirs (admins always may). */
+    public static function canMove(?User $user, WfmTransition $transition): bool
+    {
+        if ($user?->isAdmin()) {
+            return true;
+        }
+        $roles = $transition->role_ids;
+
+        return $roles === [] || ($user !== null && array_intersect($roles, $user->roleIds()) !== []);
     }
 
     /** Whether the user may move a record into this status. */

@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Meta;
 use App\Models\User;
 use App\Models\WfmStatus;
+use App\Models\WfmTransition;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -82,6 +83,29 @@ class RoleLog
                 'name' => $statuses[$id]->name ?? null,
                 'workflow' => $workflows[$statuses[$id]->workflow_meta_id ?? 0] ?? null,
             ] + $rows[$id], array_keys($rows)), $actor);
+        }
+    }
+
+    /**
+     * Who may use a workflow move, before and after a save: each role added or removed gets a
+     * line in its log.
+     *
+     * @param  list<int>  $before  role ids
+     * @param  list<int>  $after
+     */
+    public static function moves(WfmTransition $transition, array $before, array $after, ?User $actor): void
+    {
+        $names = WfmStatus::whereIn('id', array_filter([$transition->prev_status_id, $transition->next_status_id]))->pluck('name', 'id');
+        $move = [
+            'transition_id' => $transition->id,
+            'name' => ($names[$transition->prev_status_id] ?? 'Start').' → '.($names[$transition->next_status_id] ?? '?'),
+            'workflow' => Meta::whereKey($transition->workflow_meta_id)->value('name'),
+        ];
+        foreach (array_diff($after, $before) as $roleId) {
+            self::write((int) $roleId, 'moves', [$move + ['before' => ['move' => false], 'after' => ['move' => true]]], $actor);
+        }
+        foreach (array_diff($before, $after) as $roleId) {
+            self::write((int) $roleId, 'moves', [$move + ['before' => ['move' => true], 'after' => ['move' => false]]], $actor);
         }
     }
 

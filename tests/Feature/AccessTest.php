@@ -154,6 +154,41 @@ class AccessTest extends TestCase
             ->assertOk()->assertJsonPath('status.code', 'approved');
     }
 
+    public function test_move_roles_decide_who_may_use_a_move(): void
+    {
+        $workflow = $this->metaId('proc_order_workflow');
+        $grid = $this->metaId('proc_orders_grid');
+        $order = DB::table('proc_purchase_orders')->where('po_number', 'PO-2026-0103')->first();
+        $buyer = $this->allow($this->userWithRole('buyer'), [$grid, $workflow]);
+        $approver = $this->allow($this->userWithRole('approver'), [$grid, $workflow]);
+        $role = fn (string $code) => Role::where('code', $code)->value('id');
+        $move = fn () => collect($this->getJson("/api/workflows/{$workflow}/records/{$order->id}")->assertOk()->json('transitions'))->firstWhere('next_status.code', 'pending');
+
+        // Only buyers may send this draft for approval; the move says so in the designer and the role log.
+        Sanctum::actingAs($this->admin);
+        $id = $move()['id'];
+        $this->putJson("/api/wfm-transitions/{$id}", ['role_ids' => [$role('buyer')]])->assertOk()->assertJsonPath('role_ids', [$role('buyer')]);
+        $designed = collect($this->getJson("/api/workflows/{$workflow}")->assertOk()->json('transitions'))->firstWhere('id', $id);
+        $this->assertSame([$role('buyer')], $designed['role_ids']);
+        $this->assertDatabaseHas('role_log', ['role_id' => $role('buyer'), 'action' => 'moves']);
+
+        // Other changes to the move keep its roles.
+        $this->putJson("/api/wfm-transitions/{$id}", ['criteria' => null])->assertOk()->assertJsonPath('role_ids', [$role('buyer')]);
+
+        Sanctum::actingAs($approver);
+        $this->assertFalse($move()['allowed']);
+        $this->postJson("/api/workflows/{$workflow}/records/{$order->id}/move", ['transition_id' => $id])->assertForbidden();
+
+        Sanctum::actingAs($buyer);
+        $this->assertTrue($move()['allowed']);
+        $this->postJson("/api/workflows/{$workflow}/records/{$order->id}/move", ['transition_id' => $id])->assertOk()->assertJsonPath('status.code', 'pending');
+
+        // No roles: open to everyone again.
+        Sanctum::actingAs($this->admin);
+        $this->putJson("/api/wfm-transitions/{$id}", ['role_ids' => []])->assertOk()->assertJsonPath('role_ids', []);
+        $this->assertDatabaseMissing('wfm_transition_roles', ['transition_id' => $id]);
+    }
+
     public function test_roles_are_managed_and_an_admin_always_remains(): void
     {
         Sanctum::actingAs($this->admin);
