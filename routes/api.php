@@ -103,6 +103,7 @@ Route::middleware(['auth:sanctum', 'customer:optional'])->group(function () {
     Route::post('/customers/join', [CustomerController::class, 'join'])->middleware(['multi', 'throttle:customers-join']);
     Route::post('/customers/{customer}/use', [CustomerController::class, 'use'])->whereNumber('customer');
     Route::get('/me/customers', [CustomerController::class, 'mine']);
+    Route::put('/me/customers/{customer}', [CustomerController::class, 'rename'])->whereNumber('customer');
     Route::delete('/me/customers/{customer}', [CustomerController::class, 'leave'])->whereNumber('customer');
     Route::get('/platform/customers', [PlatformController::class, 'customers']);
     Route::put('/user/password', [ProfileController::class, 'password'])->middleware('throttle:password');

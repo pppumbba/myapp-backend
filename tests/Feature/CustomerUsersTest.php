@@ -40,6 +40,22 @@ class CustomerUsersTest extends TestCase
         $this->getJson('/api/chats/people?q=Zed')->assertOk()->assertJsonCount(1)->assertJsonPath('0.name', 'Zed Inside');
     }
 
+    public function test_only_a_customers_admins_rename_it(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+        $this->putJson("/api/me/customers/{$this->testCustomer->id}", ['name' => 'Taken over'])->assertForbidden();
+
+        Sanctum::actingAs(User::factory()->outside()->create());
+        $this->putJson("/api/me/customers/{$this->testCustomer->id}", ['name' => 'Taken over'])->assertNotFound();
+
+        Sanctum::actingAs(User::factory()->admin()->create());
+        $this->putJson("/api/me/customers/{$this->testCustomer->id}", ['name' => ''])->assertUnprocessable();
+        $this->putJson("/api/me/customers/{$this->testCustomer->id}", ['name' => '  Acme Trading  '])
+            ->assertOk()
+            ->assertJsonPath('customers.0.name', 'Acme Trading');
+        $this->assertSame('Acme Trading', $this->testCustomer->fresh()->name);
+    }
+
     public function test_with_role_reads_roles_from_the_customer(): void
     {
         $clerk = Role::create(['code' => 'clerk', 'name' => 'Clerk']);

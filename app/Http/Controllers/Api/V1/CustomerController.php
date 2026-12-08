@@ -48,6 +48,19 @@ class CustomerController extends Controller
         return response()->json(Customers::listFor($request->user()));
     }
 
+    /** PUT /me/customers/{customer} {name} — its admins rename it; answers with the person's customers. */
+    public function rename(Request $request, Customer $customer): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isIn($customer), 404);
+        abort_unless(CustomerSchema::run($customer, fn () => $user->isAdmin()), 403, "Only the customer's admins can do this.");
+        $data = $request->validate(['name' => ['required', 'string', 'max:120']]);
+
+        $customer->update(['name' => trim($data['name'])]);
+
+        return response()->json(['customers' => Customers::listFor($user)]);
+    }
+
     /** DELETE /me/customers/{customer} — leave it (not as its last admin). */
     public function leave(Request $request, Customer $customer): JsonResponse
     {
