@@ -42,6 +42,17 @@ class AssistantTest extends TestCase
             ->assertJsonFragment(['message' => 'The AI assistant is not set up yet: ANTHROPIC_API_KEY is missing on the server.']);
     }
 
+    public function test_access_offers_the_assistant_only_when_its_api_key_is_set(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+
+        config(['services.anthropic.key' => null]);
+        $this->getJson('/api/user/access')->assertOk()->assertJsonPath('assistant', false);
+
+        config(['services.anthropic.key' => 'sk-ant-test']);
+        $this->getJson('/api/user/access')->assertOk()->assertJsonPath('assistant', true);
+    }
+
     public function test_chat_needs_the_users_message_last(): void
     {
         Sanctum::actingAs(User::factory()->admin()->create());

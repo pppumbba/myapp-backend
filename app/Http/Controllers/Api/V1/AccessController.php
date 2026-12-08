@@ -28,6 +28,8 @@ class AccessController extends Controller
             'metas' => (object) Access::metaRules($user),
             // Metas shared with a builder: they change them as if they had made them.
             'shared_meta_ids' => $user?->isBuilder() ? $user->sharedMetaIds() : [],
+            // The AI assistant is offered only once its API key is set (AssistantController).
+            'assistant' => $user !== null && filled(config('services.anthropic.key')),
         ]);
     }
 }
