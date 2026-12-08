@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Meta;
+use App\Models\MetaAction;
 use App\Models\MetaParam;
 use App\Models\MetaType;
 use App\Models\User;
@@ -56,6 +57,8 @@ class MetaStructureTest extends TestCase
 
         $this->assertTrue(Schema::hasColumns('st_books', ['id', 'title', 'isbn', 'pages', 'created_at', 'updated_at']));
         $this->assertSame($done['form_id'], Meta::find($done['grid_id'])->ref_meta_id);
+        $this->assertSame(['add', 'edit', 'delete'], MetaAction::where('grid_meta_id', $done['grid_id'])->orderBy('order_number')->pluck('action')->all());
+        $this->assertSame([$done['form_id']], MetaAction::where('grid_meta_id', $done['grid_id'])->distinct()->pluck('form_meta_id')->all());
 
         $this->postJson("/api/metas/{$done['form_id']}/data", ['title' => 'Dune', 'isbn' => '978-0', 'pages' => 412])->assertCreated();
         $this->assertSame(412, (int) DB::table('st_books')->where('title', 'Dune')->value('pages'));

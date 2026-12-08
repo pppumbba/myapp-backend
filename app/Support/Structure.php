@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Http\Controllers\Api\V1\MetaDataController;
 use App\Models\Meta;
+use App\Models\MetaAction;
 use App\Models\MetaParam;
 use App\Models\MetaStructure;
 use App\Models\MetaType;
@@ -299,7 +300,8 @@ class Structure
     }
 
     /**
-     * A datagrid and a form over the new table, with a param per column; the grid opens the form.
+     * A datagrid and a form over the new table, with a param per column; the grid opens the form
+     * and has Add, Edit and Delete buttons.
      *
      * @return array{grid_id: int, form_id: int}
      */
@@ -322,6 +324,16 @@ class Structure
                         'is_criteria' => $screen->is($grid) && in_array($spec['type'], ['string', 'text'], true),
                     ]);
                 }
+            }
+
+            // The grid's toolbar: Add, and Edit/Delete on the picked row (also on each row).
+            $buttons = [
+                ['action' => 'add', 'label' => 'Add', 'icon_cls' => 'plus', 'needs_row' => false, 'show_in_row' => false],
+                ['action' => 'edit', 'label' => 'Edit', 'icon_cls' => 'edit', 'needs_row' => true, 'show_in_row' => true, 'json_config' => ['params' => ['id' => 'id']]],
+                ['action' => 'delete', 'label' => 'Delete', 'icon_cls' => 'trash', 'needs_row' => true, 'show_in_row' => true, 'json_config' => ['params' => ['id' => 'id']]],
+            ];
+            foreach ($buttons as $i => $button) {
+                MetaAction::create($button + ['grid_meta_id' => $grid->id, 'form_meta_id' => $form->id, 'show_in_toolbar' => true, 'order_number' => $i + 1]);
             }
 
             return ['grid_id' => $grid->id, 'form_id' => $form->id];
