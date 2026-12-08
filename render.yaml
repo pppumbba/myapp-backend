@@ -53,8 +53,22 @@ services:
         value: database
       - key: FILESYSTEM_DISK
         value: local
+      # Resend over SMTP. Port 2587: Render Free blocks 25, 465 and 587. MAIL_PASSWORD is a Resend API key;
+      # MAIL_FROM_ADDRESS must be on a domain verified in Resend (else only onboarding@resend.dev, to the account's own email).
       - key: MAIL_MAILER
-        value: log
+        value: smtp
+      - key: MAIL_HOST
+        value: smtp.resend.com
+      - key: MAIL_PORT
+        value: "2587"
+      - key: MAIL_USERNAME
+        value: resend
+      - key: MAIL_PASSWORD
+        sync: false
+      - key: MAIL_FROM_ADDRESS
+        sync: false
+      - key: MAIL_FROM_NAME
+        value: Wand
       # Cloudflare R2 for files (config/filesystems.php): without it uploads vanish on every restart of a free service.
       - key: R2_BUCKET
         value: wand-files
