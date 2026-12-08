@@ -12,6 +12,7 @@ use App\Support\CustomerAdopt;
 use App\Support\Customers;
 use App\Support\CustomerSchema;
 use App\Support\DbDialect;
+use App\Support\DefaultMetas;
 use App\Support\Market\Companies;
 use App\Support\Market\Escrow;
 use App\Support\Market\Tenders;
@@ -105,6 +106,24 @@ Artisan::command('customers:dump-core', function () {
     file_put_contents(CoreStructure::coreFile(), CoreStructure::dump());
     $this->info('Wrote '.CoreStructure::coreFile());
 })->purpose('Write the core structure new customer schemas are made from');
+
+/** Writes database/schema/default-metas.json from this customer: the apps every new customer starts with. */
+Artisan::command('customers:dump-default-metas', function () {
+    file_put_contents(config('customers.default_metas_file'), DefaultMetas::dump());
+    $this->info('Wrote '.config('customers.default_metas_file'));
+})->purpose('Write the default apps new customers start with');
+
+/** Puts the default apps into every customer (or one, by code); with --replace, those already there are replaced. */
+Artisan::command('customers:default-metas {--customer= : Only this customer code} {--replace : Replace default metas that are already there}', function () {
+    $customers = Customer::query()->when($this->option('customer'), fn ($q, $code) => $q->where('code', $code))->orderBy('id')->get();
+    foreach ($customers as $customer) {
+        $result = CustomerSchema::run($customer, fn () => DefaultMetas::install(null, (bool) $this->option('replace')));
+        $this->line("{$customer->code}: {$result['metas']} metas added".($result['warnings'] ? ', '.count($result['warnings']).' warnings:' : '.'));
+        foreach ($result['warnings'] as $warning) {
+            $this->warn("  {$warning}");
+        }
+    }
+})->purpose('Install the default apps into existing customers');
 
 /**
  * Runs the customer migrations in every customer's schema (or one, by code), going on after a
@@ -212,6 +231,9 @@ Artisan::command('app:single-setup {--name= : The organisation\'s name} {--admin
     CustomerSchema::run($customer, function () use ($user) {
         $admin = Role::firstOrCreate(['code' => Role::ADMIN], ['name' => 'Administrator']);
         $user->roles()->syncWithoutDetaching([$admin->id]);
+        // The default apps (those already there are kept).
+        $installed = DefaultMetas::install($user);
+        $this->line("Default apps: {$installed['metas']} metas added.");
     });
 
     $sent = PasswordLinks::send($user);

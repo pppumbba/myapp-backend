@@ -69,6 +69,10 @@ class Customers
                 $admin = Role::firstOrCreate(['code' => Role::ADMIN], ['name' => 'Administrator']);
                 $owner->roles()->syncWithoutDetaching([$admin->id]);
                 $owner->forgetRoles();
+                // A schema of its own starts with the default apps (SQLite tests share one database: none).
+                if ($real) {
+                    DefaultMetas::install($owner);
+                }
             });
 
             return $customer;

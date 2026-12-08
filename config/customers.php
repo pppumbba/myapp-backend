@@ -24,6 +24,13 @@ return [
     'main_file' => database_path('schema/main-core.sql'),
     'main_file_pgsql' => database_path('schema/main-core.pgsql.sql'),
 
+    /**
+     * The apps every new customer starts with (App\Support\DefaultMetas), kept as a metas file:
+     * php artisan customers:dump-default-metas writes it from a database that has them.
+     */
+    'default_apps' => ['meta_studio_app', 'users_app', 'platform_app', 'website_app'],
+    'default_metas_file' => database_path('schema/default-metas.json'),
+
     /** The customer that adopted the database the app had before customers existed. */
     'first_code' => env('CUSTOMER_FIRST_CODE', 'main'),
 
