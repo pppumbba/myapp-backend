@@ -941,6 +941,8 @@ INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALU
 -- @@
 INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('675', 'menu_style', 'Menu style', '1', 'A look for an app’s side menu: background, edge, corners, gap, width and items. Made once, picked by any app.')
 -- @@
+INSERT INTO `meta_types` (`code`, `name`, `is_active`, `description`) VALUES ('project', 'Project', '1', 'A set of metas worked on together, in folders: its params map the metas to it. Opened in the project manager.')
+-- @@
 INSERT INTO `languages` (`id`, `code`, `name`, `is_source`, `is_default`, `is_active`, `order_number`, `created_at`, `updated_at`) VALUES ('1', 'en', 'English', '1', '1', '1', '1', '2026-10-25 16:26:50', '2026-10-27 07:15:05')
 -- @@
 INSERT INTO `widgets` (`id`, `code`, `name`, `category`, `renderer`, `template_meta_id`, `icon`, `description`, `props`, `is_active`, `order_number`, `created_at`, `updated_at`) VALUES ('1', 'section', 'Section', 'Layout', 'section', NULL, 'layout', 'A box that holds other widgets, with an optional title and background.', '[{\"key\":\"title\",\"label\":\"Title\",\"type\":\"text\"},{\"key\":\"subtitle\",\"label\":\"Subtitle\",\"type\":\"text\"},{\"key\":\"background\",\"label\":\"Background\",\"type\":\"select\",\"options\":[\"none\",\"card\",\"subtle\",\"brand\"],\"default\":\"card\"}]', '1', '1', '2026-10-20 15:19:18', '2026-10-20 15:19:18')
