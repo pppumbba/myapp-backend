@@ -39,9 +39,10 @@ class StructureController extends Controller
         'field_path', 'param_name', 'column_path', 'label_name', 'data_type', 'data_mask', 'render_type', 'icon_cls',
         'ref_meta_id', 'is_primary', 'is_show', 'is_required', 'is_criteria', 'is_unique', 'is_select', 'is_label',
         'default_value', 'min_value', 'max_value', 'column_width', 'group_type', 'json_config', 'display_field', 'value_field',
+        'expression_string', 'is_parent', 'is_mandatory_criteria',
     ];
 
-    private const BOOLEANS = ['is_primary', 'is_show', 'is_required', 'is_criteria', 'is_unique', 'is_select', 'is_label'];
+    private const BOOLEANS = ['is_primary', 'is_show', 'is_required', 'is_criteria', 'is_unique', 'is_select', 'is_label', 'is_parent', 'is_mandatory_criteria'];
 
     /** The meta columns the studio edits. */
     private const META_FIELDS = ['name', 'label_name', 'description', 'table_name', 'is_active'];
@@ -258,7 +259,8 @@ class StructureController extends Controller
                 $values[$key] = $value ? (int) $value : null;
             } else {
                 abort_unless($value === null || is_scalar($value), 422, __('The :field of an item must be text.', ['field' => $key]));
-                $values[$key] = $value === null ? null : mb_substr((string) $value, 0, 255);
+                // A formula is a text column; the rest are short.
+                $values[$key] = $value === null ? null : mb_substr((string) $value, 0, $key === 'expression_string' ? 65535 : 255);
             }
         }
 

@@ -145,6 +145,32 @@ class StructureTest extends TestCase
         $this->assertSame(1, MetaParam::where('main_meta_id', $form->id)->count());
     }
 
+    public function test_an_app_save_keeps_formulas_tree_parents_and_required_filters(): void
+    {
+        Sanctum::actingAs(User::factory()->admin()->create());
+        $app = $this->newMeta('app', 'tree_app');
+        $formula = 'round(quantity * unit_price * (1 - discount / 100), 2) + '.str_repeat('0 + ', 70).'0';
+
+        $this->putJson("/api/metas/{$app->id}/app", [
+            'items' => [['field_path' => 'places', 'label_name' => 'Places', 'data_type' => 'menu', 'ref_key' => 'g']],
+            'metas' => [
+                ['key' => 'g', 'type' => 'datagrid', 'name' => 'Places', 'table_name' => 'places', 'items' => [
+                    ['field_path' => 'parent_id', 'is_parent' => true],
+                    ['field_path' => 'region', 'is_criteria' => true, 'is_mandatory_criteria' => true],
+                ]],
+                ['key' => 'f', 'type' => 'form', 'name' => 'Line', 'table_name' => 'lines', 'items' => [
+                    ['field_path' => 'total', 'data_type' => 'decimal', 'expression_string' => $formula],
+                ]],
+            ],
+        ])->assertOk();
+
+        $grid = Meta::where('name', 'Places')->firstOrFail();
+        $this->assertTrue((bool) MetaParam::where('main_meta_id', $grid->id)->where('field_path', 'parent_id')->value('is_parent'));
+        $this->assertTrue((bool) MetaParam::where('main_meta_id', $grid->id)->where('field_path', 'region')->value('is_mandatory_criteria'));
+        // Longer than 255: a formula is not cut short.
+        $this->assertSame($formula, MetaParam::where('main_meta_id', Meta::where('name', 'Line')->value('id'))->value('expression_string'));
+    }
+
     public function test_an_app_makes_a_new_page_with_its_widgets(): void
     {
         $this->seed(WidgetSeeder::class);
