@@ -292,6 +292,8 @@ Route::middleware(['auth:sanctum', 'customer'])->group(function () {
     Route::middleware('meta.version')->group(function () {
         Route::put('/workflows/{meta}/layout', [WorkflowController::class, 'layout']);
         Route::post('/workflows/{meta}/statuses', [WorkflowController::class, 'storeStatus']);
+        Route::get('/wfm-statuses', [WorkflowController::class, 'globalStatuses']);
+        Route::post('/wfm-statuses', [WorkflowController::class, 'storeGlobalStatus']);
         Route::put('/wfm-statuses/{status}', [WorkflowController::class, 'updateStatus']);
         Route::delete('/wfm-statuses/{status}', [WorkflowController::class, 'destroyStatus']);
         Route::post('/workflows/{meta}/transitions', [WorkflowController::class, 'storeTransition']);

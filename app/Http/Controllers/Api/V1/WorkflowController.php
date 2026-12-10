@@ -72,6 +72,23 @@ class WorkflowController extends Controller
         return response()->json(WfmStatus::create($data + ['workflow_meta_id' => $meta->id]), 201);
     }
 
+    /** GET /wfm-statuses: the global statuses, ready-made ones to copy into a workflow. */
+    public function globalStatuses(Request $request): JsonResponse
+    {
+        Access::requireAdmin($request->user());
+
+        return response()->json(WfmStatus::whereNull('workflow_meta_id')->orderBy('name')->get());
+    }
+
+    /** POST /wfm-statuses: a global status. */
+    public function storeGlobalStatus(Request $request): JsonResponse
+    {
+        Access::requireAdmin($request->user());
+        $data = $this->statusData($request, null);
+
+        return response()->json(WfmStatus::create($data + ['workflow_meta_id' => null]), 201);
+    }
+
     /** PUT /wfm-statuses/{status} */
     public function updateStatus(Request $request, WfmStatus $status): JsonResponse
     {
@@ -323,12 +340,15 @@ class WorkflowController extends Controller
         }
     }
 
-    private function statusData(Request $request, Meta $workflow, ?WfmStatus $current = null): array
+    /** A status's fields. Its code is unique within its workflow, or among the global ones. */
+    private function statusData(Request $request, ?Meta $workflow, ?WfmStatus $current = null): array
     {
         $req = $current ? 'sometimes' : 'required';
+        $unique = Rule::unique('wfm_status', 'code')->ignore($current?->id)
+            ->where(fn ($q) => $workflow ? $q->where('workflow_meta_id', $workflow->id) : $q->whereNull('workflow_meta_id'));
 
         return $request->validate([
-            'code' => [$req, 'string', 'max:100', Rule::unique('wfm_status', 'code')->where('workflow_meta_id', $workflow->id)->ignore($current?->id)],
+            'code' => [$req, 'string', 'max:100', $unique],
             'name' => [$req, 'string', 'max:255'],
             'label_name' => ['nullable', 'string', 'max:255'],
             'color' => ['nullable', 'string', 'max:30'],

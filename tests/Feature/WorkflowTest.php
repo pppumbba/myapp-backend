@@ -55,6 +55,24 @@ class WorkflowTest extends TestCase
         $this->assertSame(['x' => 1, 'y' => 2], $this->workflow->fresh()->json_config['layout']['start']);
     }
 
+    public function test_global_statuses_are_a_list_of_their_own_that_workflows_copy(): void
+    {
+        $global = $this->postJson('/api/wfm-statuses', ['code' => 'on_hold', 'name' => 'On hold', 'color' => 'gray'])
+            ->assertCreated()
+            ->assertJsonPath('workflow_meta_id', null)
+            ->json('id');
+        $this->postJson('/api/wfm-statuses', ['code' => 'on_hold', 'name' => 'Again'])
+            ->assertStatus(422)->assertJsonValidationErrors('code');
+        $this->getJson('/api/wfm-statuses')->assertOk()->assertJsonCount(1)->assertJsonPath('0.code', 'on_hold');
+
+        // Not part of any workflow, nor a move's end there; a workflow's own copy may share its code.
+        $this->getJson("/api/workflows/{$this->workflow->id}")->assertOk()->assertJsonCount(7, 'statuses');
+        $this->postJson("/api/workflows/{$this->workflow->id}/transitions", ['prev_status_id' => null, 'next_status_id' => $global])
+            ->assertStatus(422);
+        $this->postJson("/api/workflows/{$this->workflow->id}/statuses", ['code' => 'on_hold', 'name' => 'On hold'])
+            ->assertCreated()->assertJsonPath('workflow_meta_id', $this->workflow->id);
+    }
+
     public function test_criteria_decide_which_transitions_an_order_gets(): void
     {
         // PO-2026-0103 is a draft for 4,200,000; push it to pending first.
