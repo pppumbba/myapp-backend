@@ -35,7 +35,7 @@ class Translations
     ];
 
     /** Params that are a query's design rather than something people see. */
-    private const DESIGN_TYPES = ['table', 'union', 'where', 'having', 'group', 'condition', 'subquery'];
+    private const DESIGN_TYPES = ['table', 'union', 'where', 'having', 'group', 'condition'];
 
     /**
      * The languages, in order, with which is the source and which the default.

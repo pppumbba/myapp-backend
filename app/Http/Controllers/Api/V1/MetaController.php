@@ -89,6 +89,12 @@ class MetaController extends Controller
     public function update(Request $request, Meta $meta): JsonResponse
     {
         Access::requireDesign($request->user(), $meta);
+        // json_config_patch: keys laid over its json_config as it is now (the others kept), so
+        // settings saved together, each with a few keys, leave each other's keys alone.
+        $patch = $request->input('json_config_patch');
+        if (is_array($patch) && ! $request->has('json_config')) {
+            $request->merge(['json_config' => array_merge($meta->json_config ?? [], $patch)]);
+        }
         $data = $this->validated($request, $meta);
         Builders::checkMeta($request->user(), $data, $meta);
         $data['updated_by'] = $request->user()->id;
@@ -103,6 +109,33 @@ class MetaController extends Controller
         });
 
         return response()->json($meta->fresh()->load(['type', 'refMeta', 'widget', 'tags'])->makeVisible(self::SECRET_COLUMNS));
+    }
+
+    /**
+     * PUT /metas/{meta}/tabs
+     * A project's open tabs and the one in front, kept in json_config.tabs so the project opens
+     * as it was left. Not a change to the meta's design, so no version is kept.
+     */
+    public function tabs(Request $request, Meta $meta): JsonResponse
+    {
+        Access::requireDesign($request->user(), $meta);
+        abort_unless($meta->type?->code === 'project', 422, __('Only a project keeps open tabs.'));
+        $data = $request->validate([
+            'open' => ['present', 'array', 'max:100'],
+            'open.*' => ['integer', 'distinct'],
+            'active' => ['nullable', 'integer'],
+        ]);
+
+        // Rows of this project only.
+        $rows = $meta->params()->whereIn('id', [...$data['open'], ...array_filter([$data['active'] ?? null])])->pluck('id')->all();
+        $open = array_values(array_intersect($data['open'], $rows));
+        $active = in_array($data['active'] ?? null, $rows, true) ? $data['active'] : null;
+
+        $config = $meta->json_config ?? [];
+        $config['tabs'] = ['open' => $open, 'active' => $active];
+        $meta->forceFill(['json_config' => $config])->saveQuietly();
+
+        return response()->json($config['tabs']);
     }
 
     /**

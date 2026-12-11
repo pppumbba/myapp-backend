@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\AppImageController;
 use App\Http\Controllers\Api\V1\AssistantController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\AvatarController;
+use App\Http\Controllers\Api\V1\BatchController;
 use App\Http\Controllers\Api\V1\ChartController;
 use App\Http\Controllers\Api\V1\ChatController;
 use App\Http\Controllers\Api\V1\ContentController;
@@ -111,6 +112,8 @@ Route::middleware(['auth:sanctum', 'customer:optional'])->group(function () {
 
 // Everything else runs inside the customer the login token is for (UseCustomer).
 Route::middleware(['auth:sanctum', 'customer'])->group(function () {
+    // Several changes in one transaction (each runs through its own route and checks).
+    Route::post('/batch', BatchController::class);
     Route::get('/meta-types', [MetaTypeController::class, 'index']);
     Route::get('/metas/options', [MetaController::class, 'options']);
     Route::get('/metas/library', [MetaLibraryController::class, 'index']);
@@ -275,6 +278,8 @@ Route::middleware(['auth:sanctum', 'customer'])->group(function () {
 
     // meta.version: a change to a meta or its parts keeps how it was as a version (SavesMetaVersion).
     Route::apiResource('metas', MetaController::class)->except('show')->middlewareFor('update', 'meta.version');
+    // A project's open tabs: how the page was left, not a design change (no version).
+    Route::put('/metas/{meta}/tabs', [MetaController::class, 'tabs'])->middleware('throttle:120,1');
     // Tags saying what metas are for: anyone adds one, admins rename and remove them.
     Route::apiResource('tags', TagController::class)->except('show');
     Route::apiResource('metas.params', MetaParamController::class)->shallow()->except('index')->middlewareFor(['store', 'update', 'destroy'], 'meta.version');

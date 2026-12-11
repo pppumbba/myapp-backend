@@ -22,15 +22,11 @@ use PDOException;
  *    sub-query, its :named parameters filled by bind. Every table after the first has join
  *    {type: inner|left|right|cross, on: [{left, op, right}]}.
  *  - columns: [{expr, alias, label, data_type, show, aggregate, sort, sort_order}] — expr is
- *    an operand: {table, column}, {custom: "SQL expression"} or a stored query
- *    {subquery: meta id, column?, bind: {name: {value}|{param}|operand}}, which a column
- *    in bind makes correlated (e.g. each order's line count). aggregate is group, sum,
+ *    an operand: {table, column} or {custom: "SQL expression"}. aggregate is group, sum,
  *    avg, min, max, count or count_distinct; with any of them the other shown columns are
  *    grouped by. sort is asc or desc, ordered by sort_order.
  *  - where, having: a group {logic: and|or, items: [group | condition]}; a condition is
- *    {left, aggregate?, op, value_type: value|param|column|custom|subquery, value, value2,
- *    right}; with a stored query on the right, in/not_in read its rows, and exists /
- *    not_exists need no left side.
+ *    {left, aggregate?, op, value_type: value|param|column|custom, value, value2, right}.
  *    A param value is a :name the screen fills (a grid's filter); left empty, the
  *    condition is skipped, so (:name IS NULL OR …).
  *  - unions: [{meta_id, all}] — other query metas whose rows are added.
@@ -47,7 +43,7 @@ class QueryDesign
 
     public const AGGREGATES = ['group', 'sum', 'avg', 'min', 'max', 'count', 'count_distinct'];
 
-    public const OPERATORS = ['=', '<>', '<', '<=', '>', '>=', 'like', 'not_like', 'contains', 'starts', 'ends', 'in', 'not_in', 'between', 'not_between', 'null', 'not_null', 'exists', 'not_exists'];
+    public const OPERATORS = ['=', '<>', '<', '<=', '>', '>=', 'like', 'not_like', 'contains', 'starts', 'ends', 'in', 'not_in', 'between', 'not_between', 'null', 'not_null'];
 
     public const DATA_TYPES = ['string', 'text', 'integer', 'decimal', 'boolean', 'date', 'datetime', 'time'];
 
@@ -57,23 +53,8 @@ class QueryDesign
 
     private const NAME = '/^[A-Za-z_]\w{0,63}$/';
 
-    /** The query being checked, so sub-queries inside it can't read it back. */
-    private static ?Meta $designing = null;
-
-    /** The inline sub-queries of the design being compiled, by key (stored queries compiled inside it swap in their own). */
-    private static array $inlines = [];
-
-    /** The column names each inline sub-query of the design being checked selects, by key. */
-    private static array $inlineColumns = [];
-
     /** The empty design a new query starts with. */
     public static function blank(): array
-    {
-        return self::blankLevel() + ['subqueries' => []];
-    }
-
-    /** One SELECT: the main query, or an inline sub-query. */
-    private static function blankLevel(): array
     {
         return ['tables' => [], 'columns' => [], 'where' => self::group(), 'having' => self::group(), 'unions' => [], 'distinct' => false, 'limit' => null, 'offset' => null];
     }
@@ -82,13 +63,8 @@ class QueryDesign
     public static function load(Meta $meta): array
     {
         $params = MetaParam::where('main_meta_id', $meta->id)->orderBy('order_number')->orderBy('id')->get();
-        $design = self::loadLevel($params, null, (array) ($meta->json_config['query'] ?? []));
-        $design['subqueries'] = [];
-        foreach (self::childrenOf($params, null)->where('data_type', 'subquery') as $p) {
-            $design['subqueries'][] = ['key' => $p->param_name, 'label' => $p->label_name, 'design' => self::loadLevel($params, $p->id, $p->json_config ?? [])];
-        }
 
-        return $design;
+        return self::loadLevel($params, null, (array) ($meta->json_config['query'] ?? []));
     }
 
     /** The params directly under a param (or at the top). */
@@ -100,7 +76,7 @@ class QueryDesign
     /** One level of a design: the params under $parentId, with its DISTINCT, limit and skip. */
     private static function loadLevel(Collection $params, ?int $parentId, array $options): array
     {
-        $design = self::blankLevel();
+        $design = self::blank();
         $design['distinct'] = (bool) ($options['distinct'] ?? false);
         $design['limit'] = isset($options['limit']) ? (int) $options['limit'] : null;
         $design['offset'] = isset($options['offset']) ? (int) $options['offset'] : null;
@@ -108,13 +84,12 @@ class QueryDesign
         foreach (self::childrenOf($params, $parentId) as $p) {
             $c = $p->json_config ?? [];
             match ($p->data_type) {
-                'subquery' => null,
                 'table' => $design['tables'][] = [
-                    'key' => $p->param_name, 'source' => in_array($p->render_type, ['query', 'inline'], true) ? $p->render_type : 'table',
+                    'key' => $p->param_name, 'source' => $p->render_type === 'query' ? 'query' : 'table',
                     'name' => $p->column_path, 'meta_id' => $p->ref_meta_id, 'label' => $p->label_name,
                     'x' => (int) ($c['x'] ?? 0), 'y' => (int) ($c['y'] ?? 0), 'join' => $c['join'] ?? null, 'bind' => (object) ($c['bind'] ?? []),
                 ],
-                'union' => $design['unions'][] = ['meta_id' => $p->ref_meta_id, 'inline' => $c['inline'] ?? null, 'all' => (bool) ($c['all'] ?? false)],
+                'union' => $design['unions'][] = ['meta_id' => $p->ref_meta_id, 'all' => (bool) ($c['all'] ?? false)],
                 'where', 'having' => $design[$p->data_type] = self::loadGroup($p, $params),
                 default => $design['columns'][] = [
                     'expr' => $c['expr'] ?? ['custom' => (string) $p->expression_string], 'alias' => $p->field_path,
@@ -145,14 +120,6 @@ class QueryDesign
             };
 
             self::saveLevel($design, null, $make);
-            // An inline sub-query is a param holding its own tables, columns and conditions.
-            foreach ($design['subqueries'] as $s) {
-                $param = $make([
-                    'data_type' => 'subquery', 'param_name' => $s['key'], 'field_path' => $s['key'], 'label_name' => $s['label'],
-                    'is_show' => false, 'json_config' => self::options($s['design']) ?: null,
-                ]);
-                self::saveLevel($s['design'], $param->id, $make);
-            }
 
             $config = $meta->json_config ?? [];
             $config['query'] = self::options($design);
@@ -179,7 +146,7 @@ class QueryDesign
         foreach ($design['columns'] as $c) {
             $make([
                 'parent_id' => $parentId, 'data_type' => $c['data_type'], 'param_name' => $c['alias'], 'field_path' => $c['alias'],
-                'label_name' => $c['label'], 'is_show' => $c['show'], 'expression_string' => self::operandText($c['expr']),
+                'label_name' => $c['label'], 'is_show' => $c['show'], 'expression_string' => self::operand($c['expr']),
                 'json_config' => array_filter(['expr' => $c['expr'], 'aggregate' => $c['aggregate'], 'sort' => $c['sort'], 'sort_order' => $c['sort_order']], fn ($v) => $v !== null),
             ]);
         }
@@ -191,7 +158,7 @@ class QueryDesign
         foreach ($design['unions'] as $u) {
             $make([
                 'parent_id' => $parentId, 'data_type' => 'union', 'param_name' => 'union', 'field_path' => 'union', 'ref_meta_id' => $u['meta_id'],
-                'is_show' => false, 'json_config' => ['all' => $u['all']] + ($u['inline'] ? ['inline' => $u['inline']] : []),
+                'is_show' => false, 'json_config' => ['all' => $u['all']],
             ]);
         }
     }
@@ -202,26 +169,8 @@ class QueryDesign
         return array_filter(['distinct' => $design['distinct'] ?: null, 'limit' => $design['limit'], 'offset' => $design['offset']], fn ($v) => $v !== null);
     }
 
-    /** An operand's SQL, kept as the column param's expression_string; an inline sub-query by its name. */
-    private static function operandText(array $operand): string
-    {
-        return isset($operand['inline']) ? '(sub-query '.$operand['inline'].')' : self::operand($operand);
-    }
-
-    /** The SELECT a (normalized) design stands for, its inline sub-queries put in where they are used. */
+    /** The SELECT a (normalized) design stands for. */
     public static function compile(array $design): string
-    {
-        $previous = self::$inlines;
-        self::$inlines = collect($design['subqueries'] ?? [])->mapWithKeys(fn ($s) => [$s['key'] => $s['design']])->all();
-        try {
-            return self::compileLevel($design);
-        } finally {
-            self::$inlines = $previous;
-        }
-    }
-
-    /** One SELECT of a design. */
-    private static function compileLevel(array $design): string
     {
         abort_if(! $design['tables'], 422, 'Drag a table or view onto the canvas first.');
         $shown = array_values(array_filter($design['columns'], fn ($c) => $c['show']));
@@ -232,11 +181,9 @@ class QueryDesign
         $sql = 'SELECT '.($design['distinct'] ? 'DISTINCT ' : '').implode(', ', $select);
 
         foreach ($design['tables'] as $i => $t) {
-            $source = match ($t['source']) {
-                'query' => '('.self::sourceSql((int) $t['meta_id'], (array) ($t['bind'] ?? [])).') AS '.$g->wrap($t['key']),
-                'inline' => '('.self::inlineSql($t['name'], null).') AS '.$g->wrap($t['key']),
-                default => $g->wrapTable($t['name']).' AS '.$g->wrap($t['key']),
-            };
+            $source = $t['source'] === 'query'
+                ? '('.self::sourceSql((int) $t['meta_id'], (array) ($t['bind'] ?? [])).') AS '.$g->wrap($t['key'])
+                : $g->wrapTable($t['name']).' AS '.$g->wrap($t['key']);
             if ($i === 0) {
                 $sql .= "\nFROM {$source}";
 
@@ -282,8 +229,7 @@ class QueryDesign
         if ($design['unions']) {
             $sql = 'SELECT * FROM ('.$sql.') AS '.$g->wrap('u0');
             foreach ($design['unions'] as $i => $u) {
-                $part = $u['inline'] ?? null ? self::inlineSql($u['inline'], null) : self::sourceSql((int) $u['meta_id']);
-                $sql .= "\nUNION ".($u['all'] ? 'ALL ' : '').'SELECT * FROM ('.$part.') AS '.$g->wrap('u'.($i + 1));
+                $sql .= "\nUNION ".($u['all'] ? 'ALL ' : '').'SELECT * FROM ('.self::sourceSql((int) $u['meta_id']).') AS '.$g->wrap('u'.($i + 1));
             }
         }
 
@@ -291,86 +237,20 @@ class QueryDesign
     }
 
     /**
-     * An inline sub-query's SQL; with a column, selecting just that one (see onlyColumn), so
-     * it needs no wrapping that, in MySQL, couldn't see the outer row.
-     */
-    private static function inlineSql(string $key, ?string $column): string
-    {
-        $design = self::$inlines[$key] ?? null;
-        abort_unless($design, 422, __('There\'s no sub-query ":key" in this query.', ['key' => $key]));
-        if ($column === null) {
-            return self::compileLevel($design);
-        }
-        if ($design['unions']) {
-            $g = DB::connection()->getQueryGrammar();
-
-            return 'SELECT '.$g->wrap($column).' FROM ('.self::compileLevel($design).') AS '.$g->wrap('sq');
-        }
-
-        return self::compileLevel(self::onlyColumn($design, $column));
-    }
-
-    /** A level selecting just one of its columns, the others kept for grouping and order. */
-    private static function onlyColumn(array $design, string $column): array
-    {
-        $grouped = collect($design['columns'])->contains(fn ($c) => $c['aggregate'] !== null);
-        $design['columns'] = array_map(fn ($c) => $c['alias'] === $column || ! $c['show'] ? $c : [
-            'show' => false, 'aggregate' => $c['aggregate'] ?? ($grouped ? 'group' : null),
-        ] + $c, $design['columns']);
-
-        return $design;
-    }
-
-    /**
      * Checks a design sent by the builder and gives it back in its stored shape: names that
      * exist, operands that name a table on the canvas and a column it has, known operators.
-     * Table aliases are unique across the main query and its inline sub-queries, so a
-     * sub-query can use the main query's columns (correlated) without them being mistaken
-     * for its own. Stops with 422 on the first problem.
+     * Stops with 422 on the first problem.
      */
     public static function normalize(array $input, Meta $meta): array
     {
-        self::$designing = $meta;
         $columnsOf = [];
+        $tables = self::checkTables((array) ($input['tables'] ?? []), $meta, $columnsOf);
 
-        // An inline sub-query's columns are the names it selects.
-        $subInputs = array_values(array_filter((array) ($input['subqueries'] ?? []), 'is_array'));
-        abort_if(count($subInputs) > self::MAX_TABLES, 422, 'A query can have up to '.self::MAX_TABLES.' sub-queries.');
-        $inlineColumns = [];
-        foreach ($subInputs as $s) {
-            $key = (string) ($s['key'] ?? '');
-            abort_unless(preg_match(self::NAME, $key), 422, __('":key" can\'t be a sub-query\'s name: use letters, digits and _.', ['key' => $key]));
-            abort_if(isset($inlineColumns[$key]), 422, __('Two sub-queries are both called ":key". Rename one.', ['key' => $key]));
-            $inlineColumns[$key] = array_values(array_map(fn ($c) => (string) ($c['alias'] ?? ''), array_filter(
-                (array) ($s['design']['columns'] ?? []), fn ($c) => is_array($c) && ($c['show'] ?? true),
-            )));
-        }
-        self::$inlineColumns = $inlineColumns;
-
-        // Every level's tables first: a sub-query may use the main query's columns.
-        $design = self::blankLevel();
-        $design['tables'] = self::checkTables((array) ($input['tables'] ?? []), $meta, $columnsOf);
-        $own = array_intersect_key($columnsOf, array_flip(array_column($design['tables'], 'key')));
-        $subs = [];
-        foreach ($subInputs as $s) {
-            $level = self::blankLevel();
-            $level['tables'] = self::checkTables((array) ($s['design']['tables'] ?? []), $meta, $columnsOf);
-            abort_if(! $level['tables'], 422, __('The sub-query ":key" has no table yet.', ['key' => $s['key']]));
-            $subs[] = ['key' => (string) $s['key'], 'label' => is_string($s['label'] ?? null) && trim($s['label']) !== '' ? mb_substr(trim($s['label']), 0, 255) : null, 'level' => $level, 'input' => (array) ($s['design'] ?? [])];
-        }
-
-        $design = self::checkRest($input, $meta, $own) + $design;
-        $design['subqueries'] = array_map(fn ($s) => [
-            'key' => $s['key'], 'label' => $s['label'], 'design' => self::checkRest($s['input'], $meta, $columnsOf) + $s['level'],
-        ], $subs);
-
-        self::checkInlineUse($design);
-
-        return $design;
+        return ['tables' => $tables] + self::checkRest($input, $meta, $columnsOf);
     }
 
     /**
-     * A level's tables: aliases unique across the whole design, sources that exist, joins on
+     * The tables: unique aliases, sources that exist, joins on
      * columns they have. Fills $columnsOf (alias => column names).
      */
     private static function checkTables(array $tables, Meta $meta, array &$columnsOf): array
@@ -381,8 +261,8 @@ class QueryDesign
         foreach ($tables as $i => $t) {
             $key = (string) ($t['key'] ?? '');
             abort_unless(preg_match(self::NAME, $key), 422, __('":key" can\'t be a table\'s alias: use letters, digits and _.', ['key' => $key]));
-            abort_if(isset($columnsOf[$key]), 422, __('Two tables are both called ":key" (sub-queries included). Give one another alias.', ['key' => $key]));
-            $source = in_array($t['source'] ?? 'table', ['query', 'inline'], true) ? $t['source'] : 'table';
+            abort_if(isset($columnsOf[$key]), 422, __('Two tables are both called ":key" Give one another alias.', ['key' => $key]));
+            $source = ($t['source'] ?? 'table') === 'query' ? 'query' : 'table';
             $bind = [];
             $metaId = null;
             if ($source === 'query') {
@@ -392,12 +272,7 @@ class QueryDesign
                 $metaId = $sub->id;
                 $label = $sub->name;
                 // In FROM it can't see the other tables (that needs LATERAL), so values and parameters only.
-                $bind = self::checkBind($t['bind'] ?? [], $sub, null);
-            } elseif ($source === 'inline') {
-                $name = (string) ($t['name'] ?? '');
-                abort_unless(isset(self::$inlineColumns[$name]), 422, __('There\'s no sub-query ":name" in this query.', ['name' => $name]));
-                $columnsOf[$key] = self::$inlineColumns[$name];
-                $label = $name;
+                $bind = self::checkBind($t['bind'] ?? [], $sub);
             } else {
                 $name = (string) ($t['name'] ?? '');
                 $columnsOf[$key] = array_column(self::columns($name), 'name');
@@ -430,7 +305,7 @@ class QueryDesign
         return $out;
     }
 
-    /** A level's columns, conditions, unions, DISTINCT, limit and skip, its operands checked against $columnsOf. */
+    /** The columns, conditions, unions, DISTINCT, limit and skip, their operands checked against $columnsOf. */
     private static function checkRest(array $input, Meta $meta, array $columnsOf): array
     {
         $design = ['columns' => [], 'unions' => []];
@@ -460,12 +335,7 @@ class QueryDesign
         $design['having'] = self::checkGroup((array) ($input['having'] ?? []), $columnsOf, true, 1);
 
         foreach (array_filter((array) ($input['unions'] ?? []), 'is_array') as $u) {
-            if (is_string($u['inline'] ?? null) && $u['inline'] !== '') {
-                abort_unless(isset(self::$inlineColumns[$u['inline']]), 422, __('There\'s no sub-query ":key" in this query.', ['key' => $u['inline']]));
-                $design['unions'][] = ['meta_id' => null, 'inline' => $u['inline'], 'all' => (bool) ($u['all'] ?? false)];
-            } else {
-                $design['unions'][] = ['meta_id' => self::queryMeta((int) ($u['meta_id'] ?? 0), $meta)->id, 'inline' => null, 'all' => (bool) ($u['all'] ?? false)];
-            }
+            $design['unions'][] = ['meta_id' => self::queryMeta((int) ($u['meta_id'] ?? 0), $meta)->id, 'all' => (bool) ($u['all'] ?? false)];
         }
 
         $design['distinct'] = (bool) ($input['distinct'] ?? false);
@@ -477,77 +347,6 @@ class QueryDesign
         $design['offset'] = $offset === null || $offset === '' || (int) $offset === 0 ? null : (int) $offset;
 
         return $design;
-    }
-
-    /**
-     * Inline sub-queries that use each other mustn't come round in a circle, and one used as
-     * a table (in FROM, or a union) can't use another level's columns: there it can't see them.
-     */
-    private static function checkInlineUse(array $design): void
-    {
-        $subs = collect($design['subqueries'])->keyBy('key');
-        $uses = $subs->map(fn ($s) => self::inlineRefs($s['design']))->all();
-        $visit = function (string $key, array $path) use (&$visit, $uses) {
-            abort_if(in_array($key, $path, true), 422, 'The sub-queries '.implode(' → ', [...$path, $key]).' use each other in a circle.');
-            foreach ($uses[$key] ?? [] as $next) {
-                $visit($next, [...$path, $key]);
-            }
-        };
-        foreach (array_keys($uses) as $key) {
-            $visit($key, []);
-        }
-
-        $asTable = [];
-        foreach ([$design, ...$subs->pluck('design')->all()] as $level) {
-            foreach ($level['tables'] as $t) {
-                if ($t['source'] === 'inline') {
-                    $asTable[] = $t['name'];
-                }
-            }
-            foreach ($level['unions'] as $u) {
-                if ($u['inline']) {
-                    $asTable[] = $u['inline'];
-                }
-            }
-        }
-        foreach (array_unique($asTable) as $key) {
-            $sub = $subs[$key]['design'];
-            $own = array_column($sub['tables'], 'key');
-            $outside = array_diff(array_unique(self::tableRefs(array_diff_key($sub, ['tables' => 1]) + ['joins' => array_column($sub['tables'], 'join')])), $own);
-            abort_if($outside !== [], 422, "The sub-query \"{$key}\" is used as a table, so it can't use \"".implode('", "', $outside).'": a table can\'t see the other tables\' rows. Use it as a column or in a condition instead.');
-        }
-    }
-
-    /** The inline sub-queries a design (or part of one) uses, by key. */
-    private static function inlineRefs(array $node): array
-    {
-        $keys = [];
-        if (is_string($node['inline'] ?? null)) {
-            $keys[] = $node['inline'];
-        }
-        if (($node['source'] ?? null) === 'inline' && is_string($node['name'] ?? null)) {
-            $keys[] = $node['name'];
-        }
-        foreach ($node as $value) {
-            if (is_array($value)) {
-                array_push($keys, ...self::inlineRefs($value));
-            }
-        }
-
-        return array_values(array_unique($keys));
-    }
-
-    /** The table aliases the column operands in a design (or part of one) name. */
-    private static function tableRefs(array $node): array
-    {
-        $aliases = is_string($node['table'] ?? null) && isset($node['column']) ? [$node['table']] : [];
-        foreach ($node as $value) {
-            if (is_array($value)) {
-                array_push($aliases, ...self::tableRefs($value));
-            }
-        }
-
-        return $aliases;
     }
 
     /**
@@ -829,22 +628,18 @@ class QueryDesign
         abort_unless(in_array($op, self::OPERATORS, true), 422, __('Unknown comparison ":op".', ['op' => $op]));
         $aggregate = $having ? ($c['aggregate'] ?? null) : null;
         abort_unless($aggregate === null || in_array($aggregate, array_diff(self::AGGREGATES, ['group']), true), 422, __('Unknown total ":aggregate".', ['aggregate' => $aggregate]));
-        $exists = in_array($op, ['exists', 'not_exists'], true);
-        $out = ['left' => $exists ? null : self::checkOperand($c['left'] ?? null, $columnsOf), 'aggregate' => $exists ? null : $aggregate, 'op' => $op, 'value_type' => 'value', 'value' => null, 'value2' => null, 'right' => null];
+        $out = ['left' => self::checkOperand($c['left'] ?? null, $columnsOf), 'aggregate' => $aggregate, 'op' => $op, 'value_type' => 'value', 'value' => null, 'value2' => null, 'right' => null];
         if (in_array($op, ['null', 'not_null'], true)) {
             return $out;
         }
 
-        $valueType = $exists ? 'subquery' : ($c['value_type'] ?? 'value');
-        abort_unless(in_array($valueType, ['value', 'param', 'column', 'custom', 'subquery'], true), 422, __('Unknown kind of value ":valuetype".', ['valuetype' => $valueType]));
+        $valueType = $c['value_type'] ?? 'value';
+        abort_unless(in_array($valueType, ['value', 'param', 'column', 'custom'], true), 422, __('Unknown kind of value ":valuetype".', ['valuetype' => $valueType]));
         $out['value_type'] = $valueType;
         if ($valueType === 'param') {
             $name = ltrim((string) ($c['value'] ?? ''), ':');
             abort_unless(preg_match(self::NAME, $name), 422, __('":name" can\'t be a parameter\'s name: use letters, digits and _.', ['name' => $name]));
             $out['value'] = $name;
-        } elseif ($valueType === 'subquery') {
-            $out['right'] = self::checkOperand($c['right'] ?? null, $columnsOf);
-            abort_unless(isset($out['right']['subquery']) || isset($out['right']['inline']), 422, $exists ? 'Pick the stored query whose rows must exist.' : 'Pick the stored query to compare with.');
         } elseif ($valueType === 'column' || $valueType === 'custom') {
             $out['right'] = self::checkOperand($valueType === 'custom' ? ['custom' => $c['right']['custom'] ?? $c['value'] ?? ''] : ($c['right'] ?? null), $columnsOf);
         } else {
@@ -869,42 +664,9 @@ class QueryDesign
         return ['table' => $table, 'column' => $column];
     }
 
-    /**
-     * A column operand, a custom SQL expression (builders write SQL as they do in
-     * query_string), or a stored query: {subquery: meta id, column?, bind: {name: value}}.
-     */
-    private static function checkOperand(mixed $operand, array $columnsOf, bool $allowSubquery = true): array
+    /** A column operand, or a custom SQL expression (builders write SQL as they do in query_string). */
+    private static function checkOperand(mixed $operand, array $columnsOf): array
     {
-        if (is_array($operand) && array_key_exists('inline', $operand)) {
-            abort_unless($allowSubquery, 422, 'A sub-query can’t fill a stored query’s parameter.');
-            $key = (string) $operand['inline'];
-            abort_unless(isset(self::$inlineColumns[$key]), 422, __('There\'s no sub-query ":key" in this query.', ['key' => $key]));
-            $column = is_string($operand['column'] ?? null) && $operand['column'] !== '' ? $operand['column'] : null;
-            abort_unless($column === null || in_array($column, self::$inlineColumns[$key], true), 422, __('The sub-query ":key" has no column ":column".', ['key' => $key, 'column' => $column]));
-
-            return ['inline' => $key, 'column' => $column];
-        }
-        if (is_array($operand) && array_key_exists('subquery', $operand)) {
-            abort_unless($allowSubquery && self::$designing, 422, 'A stored query can’t fill another stored query’s parameter.');
-            $sub = self::queryMeta((int) $operand['subquery'], self::$designing);
-            $column = is_string($operand['column'] ?? null) && $operand['column'] !== '' ? $operand['column'] : null;
-            abort_unless($column === null || in_array($column, self::queryColumns($sub), true), 422, __('":name" has no column ":column".', ['name' => $sub->name, 'column' => $column]));
-            $bind = self::checkBind((array) ($operand['bind'] ?? []), $sub, $columnsOf);
-            $correlated = collect($bind)->contains(fn ($b) => ! array_key_exists('value', $b) && ! array_key_exists('param', $b));
-            abort_if($column !== null && $correlated && $sub->type?->code !== 'query', 422,
-                "To fill \"{$sub->name}\" from each row, it must select just the one value (pick no column), or be a query meta.");
-            // Raw SQL can't have its aliases renamed (a query meta's are), so they mustn't clash with this query's.
-            if ($correlated && $sub->type?->code !== 'query') {
-                foreach ($bind as $b) {
-                    foreach (array_unique(array_column(self::operandColumns($b), 'table')) as $alias) {
-                        abort_if(preg_match('/\b'.preg_quote($alias, '/').'\s*\./i', (string) $sub->query_string) === 1, 422,
-                            "\"{$sub->name}\" uses the alias \"{$alias}\" too, so it would read its own {$alias} instead of this row's: give the table here another alias.");
-                    }
-                }
-            }
-
-            return ['subquery' => $sub->id, 'column' => $column, 'bind' => $bind];
-        }
         if (is_array($operand) && array_key_exists('custom', $operand)) {
             $sql = trim((string) $operand['custom']);
             abort_if($sql === '', 422, 'An expression is empty.');
@@ -917,11 +679,10 @@ class QueryDesign
     }
 
     /**
-     * What fills a stored query's :named parameters, by name: {value}, {param} (a parameter of
-     * this query) or an operand of this query (a column makes it correlated; not in FROM,
-     * where $columnsOf is null). A name left out stays a parameter of this query.
+     * What fills a stored query's :named parameters, by name: {value} or {param} (a parameter
+     * of this query). A name left out stays a parameter of this query.
      */
-    private static function checkBind(mixed $bind, Meta $sub, ?array $columnsOf): array
+    private static function checkBind(mixed $bind, Meta $sub): array
     {
         $names = self::namedParams((string) $sub->query_string);
         $out = [];
@@ -932,13 +693,11 @@ class QueryDesign
             abort_unless(in_array($name, $names, true), 422, __('":name" has no parameter ::name2.', ['name' => $sub->name, 'name2' => $name]));
             if (array_key_exists('value', $value)) {
                 $out[$name] = ['value' => is_scalar($value['value']) ? (string) $value['value'] : ''];
-            } elseif (array_key_exists('param', $value)) {
+            } else {
+                abort_unless(array_key_exists('param', $value), 422, __('::name of ":name2" takes a value or a parameter.', ['name' => $name, 'name2' => $sub->name]));
                 $param = ltrim((string) $value['param'], ':');
                 abort_unless(preg_match(self::NAME, $param), 422, __('":param" can\'t be a parameter\'s name: use letters, digits and _.', ['param' => $param]));
                 $out[$name] = ['param' => $param];
-            } else {
-                abort_if($columnsOf === null, 422, __('In the tables, ::name of ":name2" takes a value or a parameter: a column needs it as a column or a condition.', ['name' => $name, 'name2' => $sub->name]));
-                $out[$name] = self::checkOperand($value, $columnsOf, false);
             }
         }
 
@@ -949,107 +708,8 @@ class QueryDesign
     private static function operand(array $operand): string
     {
         $grammar = DB::connection()->getQueryGrammar();
-        if (isset($operand['inline'])) {
-            return '('.self::inlineSql($operand['inline'], $operand['column'] ?? null).')';
-        }
-        if (isset($operand['subquery'])) {
-            $bind = (array) ($operand['bind'] ?? []);
-            $column = $operand['column'] ?? null;
-            if (($own = self::recompiled((int) $operand['subquery'], $column)) !== null) {
-                return '('.self::bindSql($own, $bind).')';
-            }
-            $sql = self::sourceSql((int) $operand['subquery'], $bind);
-
-            // A derived table can't see the outer row in MySQL/MariaDB; checkOperand keeps those apart.
-            return $column
-                ? '(SELECT '.$grammar->wrap($column).' FROM ('.$sql.') AS '.$grammar->wrap('sq').')'
-                : '('.$sql.')';
-        }
 
         return isset($operand['custom']) ? $operand['custom'] : $grammar->wrap($operand['table'].'.'.$operand['column']);
-    }
-
-    /**
-     * A query meta's SQL compiled afresh for use inside another query: its table aliases get
-     * its id added (o → o_12), so the outer query's columns put in its parameters can't be
-     * taken for its own tables; with a column, it selects just that one (the others kept for
-     * grouping and order), so it needs no wrapping, which in MySQL couldn't see the outer
-     * row. Null for metas with raw SQL, and for a column of a query with unions.
-     */
-    private static function recompiled(int $metaId, ?string $column): ?string
-    {
-        $meta = Meta::with('type')->find($metaId);
-        if ($meta?->type?->code !== 'query') {
-            return null;
-        }
-        $design = self::toArrays(self::load($meta));
-        if ($column !== null && $design['unions']) {
-            return null;
-        }
-        if ($column !== null) {
-            $design = self::onlyColumn($design, $column);
-        }
-
-        return self::compile(self::renamed($design, '_'.$meta->id));
-    }
-
-    /** A design with every table alias given a suffix, wherever it is used. */
-    private static function renamed(array $design, string $suffix): array
-    {
-        $map = [];
-        foreach ([$design, ...array_column($design['subqueries'] ?? [], 'design')] as $level) {
-            foreach ($level['tables'] as $t) {
-                $map[$t['key']] = $t['key'].$suffix;
-            }
-        }
-        $walk = function (array $node) use (&$walk, $map) {
-            if (is_string($node['table'] ?? null) && isset($node['column']) && isset($map[$node['table']])) {
-                $node['table'] = $map[$node['table']];
-            }
-            if (is_string($node['custom'] ?? null)) {
-                $node['custom'] = preg_replace_callback('/\b([A-Za-z_]\w*)\s*\./', fn ($m) => isset($map[$m[1]]) ? $map[$m[1]].'.' : $m[0], $node['custom']);
-            }
-            foreach ($node as $key => $value) {
-                if (is_array($value)) {
-                    $node[$key] = $walk($value);
-                }
-            }
-
-            return $node;
-        };
-        $design = $walk($design);
-        $rekey = fn (array $level) => ['tables' => array_map(fn ($t) => ['key' => $map[$t['key']]] + $t, $level['tables'])] + $level;
-        $design = $rekey($design);
-        foreach ($design['subqueries'] ?? [] as $i => $sub) {
-            $design['subqueries'][$i]['design'] = $rekey($sub['design']);
-        }
-
-        return $design;
-    }
-
-    /** The {table, column} parts of an operand (a custom expression names none we know). */
-    private static function operandColumns(array $operand): array
-    {
-        return isset($operand['table'], $operand['column']) ? [$operand] : [];
-    }
-
-    /** JSON objects read back from params as arrays all the way down. */
-    private static function toArrays(mixed $value): mixed
-    {
-        return is_array($value) || is_object($value) ? array_map(self::toArrays(...), (array) $value) : $value;
-    }
-
-    /** Pulls out the ids of the stored queries a param's json_config uses as sub-queries. */
-    private static function subqueryIds(array $config): array
-    {
-        $ids = isset($config['subquery']) && is_numeric($config['subquery']) ? [(int) $config['subquery']] : [];
-        foreach ($config as $value) {
-            if (is_array($value)) {
-                array_push($ids, ...self::subqueryIds($value));
-            }
-        }
-
-        return $ids;
     }
 
     private static function isSelect(Meta $meta): bool
@@ -1087,9 +747,6 @@ class QueryDesign
     private static function comparison(array $c): string
     {
         $op = $c['op'];
-        if ($op === 'exists' || $op === 'not_exists') {
-            return ($op === 'exists' ? 'EXISTS ' : 'NOT EXISTS ').self::operand($c['right']);
-        }
         $left = self::aggregate($c['aggregate'] ?? null, $c['left']);
         if ($op === 'null' || $op === 'not_null') {
             return $left.($op === 'null' ? ' IS NULL' : ' IS NOT NULL');
@@ -1117,7 +774,7 @@ class QueryDesign
             return "({$p} IS NULL OR {$test})";
         }
 
-        if (in_array($c['value_type'], ['column', 'custom', 'subquery'], true)) {
+        if (in_array($c['value_type'], ['column', 'custom'], true)) {
             $right = self::operand($c['right']);
             if ($op === 'in' || $op === 'not_in') {
                 return $left.($op === 'in' ? ' IN ' : ' NOT IN ').(str_starts_with($right, '(') ? $right : "({$right})");
@@ -1173,7 +830,7 @@ class QueryDesign
         return $query;
     }
 
-    /** Whether a query reads another (by tables, unions and sub-queries, at any depth). */
+    /** Whether a query reads another (by tables and unions, at any depth). */
     private static function reads(Meta $query, int $target, int $depth): bool
     {
         if ($depth > 8) {
@@ -1181,9 +838,6 @@ class QueryDesign
         }
         $params = MetaParam::where('main_meta_id', $query->id)->get();
         $refs = $params->whereIn('data_type', ['table', 'union'])->pluck('ref_meta_id')->filter()->all();
-        foreach ($params as $p) {
-            array_push($refs, ...self::subqueryIds($p->json_config ?? []));
-        }
         foreach (array_unique($refs) as $ref) {
             if ((int) $ref === $target || (($m = Meta::find($ref)) && self::reads($m, $target, $depth + 1))) {
                 return true;
@@ -1210,8 +864,7 @@ class QueryDesign
         foreach ($bind as $name => $b) {
             $replacements[$name] = match (true) {
                 array_key_exists('value', $b) => $b['value'] === '' ? 'NULL' : (is_numeric($b['value']) && ! preg_match('/^0\d/', $b['value']) ? $b['value'] : $pdo->quote($b['value'])),
-                array_key_exists('param', $b) => ':'.$b['param'],
-                default => '('.self::operand($b).')',
+                default => ':'.$b['param'],
             };
         }
 
