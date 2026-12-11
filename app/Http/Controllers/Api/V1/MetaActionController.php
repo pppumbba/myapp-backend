@@ -7,12 +7,14 @@ use App\Models\Meta;
 use App\Models\MetaAction;
 use App\Support\Access;
 use App\Support\Builders;
+use App\Support\Criteria;
 use App\Support\GridReuse;
 use App\Support\Translations;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 /** The toolbar buttons of a datagrid (see MetaAction). */
 class MetaActionController extends Controller
@@ -106,7 +108,15 @@ class MetaActionController extends Controller
             'json_config' => ['nullable', 'array'],
             'json_config.params' => ['sometimes', 'array'],
             'json_config.params.*' => ['string', 'max:255'],
+            // When the button is there for a row: criteria on the row's fields (Criteria), e.g. "type_id == 1".
+            'json_config.when' => ['sometimes', 'nullable', 'string', 'max:1000'],
         ]);
+
+        try {
+            Criteria::check($data['json_config']['when'] ?? null);
+        } catch (InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['json_config.when' => $e->getMessage()]);
+        }
 
         // A consolidate button always works on picked rows.
         if (($data['action'] ?? null) === 'consolidate') {
