@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The apps every customer starts with (customers.default_apps: Meta studio, User management, Platform
- * management, Website management), with the metas they use. They are kept as a metas file
+ * management, Website management, Project manager), with the metas they use. They are kept as a metas file
  * (database/schema/default-metas.json, MetaTransfer's format) made from a database that has them, and
  * put into a customer when it is made (Customers::create, app:single-setup) or by
  * customers:default-metas. A meta whose code is already there is left alone unless replacing.

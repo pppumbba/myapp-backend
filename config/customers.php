@@ -28,7 +28,7 @@ return [
      * The apps every new customer starts with (App\Support\DefaultMetas), kept as a metas file:
      * php artisan customers:dump-default-metas writes it from a database that has them.
      */
-    'default_apps' => ['meta_studio_app', 'users_app', 'platform_app', 'website_app'],
+    'default_apps' => ['meta_studio_app', 'users_app', 'platform_app', 'website_app', 'project_manager_app'],
     'default_metas_file' => database_path('schema/default-metas.json'),
 
     /** The customer that adopted the database the app had before customers existed. */
