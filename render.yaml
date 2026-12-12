@@ -1,5 +1,6 @@
 # Render Blueprint for the API. The database is Aiven MySQL (Render has no managed MySQL);
-# the frontend runs elsewhere and calls https://<this service>.onrender.com/api.
+# the frontend (https://wand-studio.win, a Cloudflare Worker) calls https://api.wand-studio.win/api,
+# this service's custom domain. Chat push is push.wand-studio.win (wand-push below).
 # Values marked sync: false are typed in the Render dashboard when the Blueprint is applied.
 services:
   - type: web
@@ -19,9 +20,14 @@ services:
         value: "false"
       - key: APP_KEY
         sync: false
+      # https://api.wand-studio.win (Google's redirect URI is APP_URL/auth/google/callback).
       - key: APP_URL
         sync: false
+      # Links in emails and sign-in redirects go here.
       - key: FRONTEND_URL
+        value: https://wand-studio.win
+      # Older app addresses the API still answers (CORS), comma-separated; empty once nobody uses them.
+      - key: FRONTEND_ORIGINS
         value: https://wand.chinzorigganbat555.workers.dev
       - key: LOG_CHANNEL
         value: stderr
@@ -79,7 +85,7 @@ services:
       - key: R2_SECRET_ACCESS_KEY
         sync: false
       # Chat push through the wand-push service below (App\Support\Realtime); without these the browsers poll.
-      # CENTRIFUGO_URL: https://<wand-push>.onrender.com, CENTRIFUGO_WS_URL: wss://<wand-push>.onrender.com/connection/websocket.
+      # CENTRIFUGO_URL: https://push.wand-studio.win, CENTRIFUGO_WS_URL: wss://push.wand-studio.win/connection/websocket.
       - key: CENTRIFUGO_URL
         sync: false
       - key: CENTRIFUGO_WS_URL
@@ -107,8 +113,9 @@ services:
         sync: false
       - key: CENTRIFUGO_HTTP_API_KEY
         sync: false
+      # Space-separated: the app's address and the older one still in use.
       - key: CENTRIFUGO_CLIENT_ALLOWED_ORIGINS
-        value: https://wand.chinzorigganbat555.workers.dev
+        value: https://wand-studio.win https://wand.chinzorigganbat555.workers.dev
       - key: CENTRIFUGO_HTTP_SERVER_PORT
         value: "10000"
       - key: CENTRIFUGO_HEALTH_ENABLED
