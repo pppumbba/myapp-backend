@@ -25,6 +25,9 @@ use Illuminate\Support\Facades\Schema;
  * POST /run/rows {code, filter}: what fill(code, filter, detail, map) calls. Every row a datagrid
  * (or query) shows this user with these exact values (as scope[]), up to 1,000.
  *
+ * GET /run/meta?code=…: what call(code, …) opens. The meta with that code ({id, name, type}), when
+ * this user may open it.
+ *
  * GET /run/config: what getConfig(code) reads. Every setting in the config tables, code => value,
  * for the signed-in user: their own value, else the value for everyone; a pick gives its value.
  */
@@ -69,6 +72,15 @@ class ScriptRunController extends Controller
         $scope = array_map(fn ($v) => is_bool($v) ? (int) $v : (is_scalar($v) ? (string) $v : null), $data['filter'] ?? []);
 
         return response()->json(['rows' => MetaDataController::rowsAs($request->user(), $meta, ['scope' => array_filter($scope, fn ($v) => $v !== null)], 1000)]);
+    }
+
+    public function meta(Request $request): JsonResponse
+    {
+        $data = $request->validate(['code' => ['required', 'string', 'max:255']]);
+        $meta = Meta::with('type')->where('code', $data['code'])->where('is_active', true)->first();
+        abort_unless($meta && Access::can($request->user(), $meta, 'view'), 404, __('There is no meta ":code" to open.', ['code' => $data['code']]));
+
+        return response()->json(['id' => $meta->id, 'name' => $meta->label_name ?: $meta->name, 'type' => $meta->type?->code]);
     }
 
     public function config(Request $request): JsonResponse

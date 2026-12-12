@@ -471,5 +471,6 @@
   "The background picture is set on a menu style, not on the app.": "Арын зургийг аппад биш, цэсний загвар дээр тохируулна.",
   "Only apps have an icon and a cover.": "Зөвхөн апп дүрс болон нүүр зурагтай.",
   "The changes could not be saved.": "Өөрчлөлтүүдийг хадгалж чадсангүй.",
-  "Only a project keeps open tabs.": "Зөвхөн төсөл нээлттэй табуудаа хадгална."
+  "Only a project keeps open tabs.": "Зөвхөн төсөл нээлттэй табуудаа хадгална.",
+  "There is no meta \":code\" to open.": "Нээх \":code\" мета алга."
 }

@@ -25,6 +25,7 @@ use App\Support\ParamRules;
 use App\Support\ProcessFlow;
 use App\Support\QueryDesign;
 use App\Support\RecordLog;
+use App\Support\SessionValues;
 use App\Support\Xlsx;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
@@ -54,6 +55,9 @@ use Throwable;
  */
 class MetaDataController extends Controller
 {
+    /** Field types a default value never fills: their values are files, lines or drawn. */
+    private const NO_DEFAULT_TYPES = ['detail', 'subgrid', 'signature', 'document', 'singlefile', 'multifile'];
+
     public const BLOCKED_TABLES = [
         'users', 'password_reset_tokens', 'sessions', 'personal_access_tokens',
         'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs', 'migrations',
@@ -658,6 +662,7 @@ class MetaDataController extends Controller
         $source = $this->source($meta, true);
         $all = $this->details($meta);
         $details = $this->applicable($all, $request);
+        $request->merge($this->withDefaults($request->all(), $source, $details, $request->user(), true));
         [$data, $lines] = $this->validated($request, $source, $details);
         [$data, $lines] = Formula::apply($source['params'], $source['columns'], $all, $data, $lines);
         $files = Contents::validated($meta, $source['table'], $request->all(), $request->user(), null);
@@ -765,6 +770,7 @@ class MetaDataController extends Controller
         $before = DB::table($source['table'])->where($source['key'], $id)->first();
         $all = $this->details($meta);
         $details = $this->applicable($all, $request, $before);
+        $request->merge($this->withDefaults($request->all(), $source, $details, $request->user(), false));
         [$data, $lines] = $this->validated($request, $source, $details, $id);
         [$data, $lines] = Formula::apply($source['params'], $source['columns'], $all, $data, $lines, $before, $id);
         $files = Contents::validated($meta, $source['table'], $request->all(), $request->user(), $id);
@@ -1124,6 +1130,48 @@ class MetaDataController extends Controller
      *
      * @return array{0: array, 1: array<string, array>} the record's values, and lines by detail field
      */
+    /**
+     * The values sent, with each field left out of a new record, and of a new line, set to its
+     * default value ({today}, {user_id} and session values filled for this user). A form never
+     * sends the fields it does not show, so their defaults are kept here; a field sent empty
+     * stays empty.
+     *
+     * @param  array<string, mixed>  $values
+     * @param  array{columns: list<string>, key: string, params: Collection<int, MetaParam>}  $source
+     * @return array<string, mixed>
+     */
+    private function withDefaults(array $values, array $source, array $details, ?User $user, bool $isNew): array
+    {
+        if ($isNew) {
+            foreach ($source['params'] as $param) {
+                $default = $param->default_value;
+                if ($default === null || $default === '' || $param->is_primary || array_key_exists($param->field_path, $values)
+                    || in_array($param->data_type, self::NO_DEFAULT_TYPES, true) || ! in_array($param->field_path, $source['columns'], true)) {
+                    continue;
+                }
+                $values[$param->field_path] = SessionValues::fill($default, $user);
+            }
+        }
+        foreach ($details as $detail) {
+            $sent = $values[$detail['field']] ?? null;
+            if (! is_array($sent)) {
+                continue;
+            }
+            if ($detail['one']) {
+                $values[$detail['field']] = $this->withDefaults($sent, $detail['source'], $detail['details'], $user, $isNew);
+
+                continue;
+            }
+            foreach ($sent as $i => $line) {
+                if (is_array($line)) {
+                    $values[$detail['field']][$i] = $this->withDefaults($line, $detail['source'], $detail['details'], $user, empty($line[$detail['source']['key']]));
+                }
+            }
+        }
+
+        return $values;
+    }
+
     private function validated(Request $request, array $source, array $details, ?int $id = null): array
     {
         $rules = ParamRules::for($source['params'], $source['table'], $source['key'], $id) + $this->lineRules($details, $request->all());

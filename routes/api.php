@@ -461,6 +461,8 @@ $publicRoutes = function () {
     // fill(code, filter, detail, map): a grid's rows by code; getConfig(code): the config tables.
     Route::post('/run/rows', [ScriptRunController::class, 'rows']);
     Route::get('/run/config', [ScriptRunController::class, 'config']);
+    // call(code, …): which meta a code opens.
+    Route::get('/run/meta', [ScriptRunController::class, 'meta']);
     Route::post('/metas/{meta}/consolidate/{action}', [MetaDataController::class, 'consolidate']);
     Route::get('/metas/{meta}/chart', [ChartController::class, 'show']);
     Route::get('/metas/{meta}/page', [PageController::class, 'show']);

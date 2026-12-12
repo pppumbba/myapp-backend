@@ -22,6 +22,18 @@ class ScriptRunTest extends TestCase
         Sanctum::actingAs(User::factory()->admin()->create());
     }
 
+    public function test_meta_gives_the_meta_a_code_opens_and_hides_ones_that_cannot_be_opened(): void
+    {
+        $grid = Meta::where('code', 'proc_orders_grid')->firstOrFail();
+
+        $this->getJson('/api/run/meta?code=proc_orders_grid')->assertOk()
+            ->assertJson(['id' => $grid->id, 'type' => 'datagrid']);
+        $this->getJson('/api/run/meta?code=no_such_meta')->assertNotFound();
+
+        Sanctum::actingAs(User::factory()->create());
+        $this->getJson('/api/run/meta?code=proc_orders_grid')->assertNotFound();
+    }
+
     public function test_a_get_gives_its_first_row_and_nothing_found_gives_an_empty_object(): void
     {
         $order = DB::table('proc_purchase_orders')->first();
