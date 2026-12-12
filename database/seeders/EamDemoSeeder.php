@@ -265,14 +265,15 @@ class EamDemoSeeder extends Seeder
         $this->completeButton($assetWorkOrders, $complete);
         $this->params($assetWorkOrders, array_map(fn ($c) => $c[0] === 'asset_id' ? [$c[0], $c[1], $c[2], $hiddenAsset] : $c, $workOrderColumns));
 
-        $calendar = $this->meta('eam_maintenance_calendar', 'Maintenance calendar', 'calendar', 'eam_work_orders', 'When work is scheduled, by type.', $workOrderForm, [
+        // Its start, end, title… fields are positions on its params: set once the params are there.
+        $calendarConfig = [
             'start_field' => 'scheduled_start',
             'end_field' => 'scheduled_end',
             'title_field' => 'title',
-            'item_label' => 'work order',
             'color_field' => 'type',
-            'colors' => ['corrective' => 'red', 'preventive' => 'blue', 'inspection' => 'green', 'calibration' => 'purple'],
-        ]);
+        ];
+        $calendar = $this->meta('eam_maintenance_calendar', 'Maintenance calendar', 'calendar', 'eam_work_orders', 'When work is scheduled, by type.');
+        $this->recordActions($calendar, $workOrderForm, 'work order');
         $this->params($calendar, [
             ['id', 'ID', 'integer', $key],
             ['title', 'Title', 'string', ['is_criteria' => true]],
@@ -283,6 +284,7 @@ class EamDemoSeeder extends Seeder
             ['scheduled_end', 'Ends', 'datetime'],
             ['status', 'Status', 'string'],
         ]);
+        $calendar->update(['json_config' => $calendarConfig]);
 
         // Preventive maintenance plans.
         $planForm = $this->meta('eam_pm_plan_form', 'PM plan form', 'form', 'eam_pm_plans', 'Recurring work on an asset: what to do and how often.');

@@ -27,7 +27,7 @@ class MetaTransfer
     public const VERSION = 1;
 
     /** What a meta row points at: column => [table, needed]. */
-    private const META_REFS = ['type_id' => ['meta_types', true], 'ref_meta_id' => ['metas', false], 'widget_id' => ['widgets', false]];
+    private const META_REFS = ['type_id' => ['meta_types', true], 'sub_meta_type_id' => ['meta_types', false], 'ref_meta_id' => ['metas', false], 'widget_id' => ['widgets', false]];
 
     /** Part rows whose json_config may hold meta ids. */
     private const JSON_PARTS = ['params', 'actions'];
@@ -104,6 +104,7 @@ class MetaTransfer
             // The metas' own rows first, so parts can point at any of them.
             $imported = [];
             foreach ($package['metas'] as $snapshot) {
+                $snapshot = is_array($snapshot) ? MetaVersions::upgrade($snapshot) : $snapshot;
                 $row = $snapshot['meta'] ?? null;
                 if (! is_array($row) || ! isset($row['id'], $row['code'])) {
                     continue;
@@ -245,6 +246,11 @@ class MetaTransfer
                     }
                     DB::table($table)->where('id', $state->maps[$table][$old])->update($update);
                 }
+            }
+
+            // A file from before settings had tables of their own keeps them in json_config: they move now.
+            foreach ($imported as $old => $snapshot) {
+                MetaSettings::store($state->maps['metas'][$old], false);
             }
 
             if ($dryRun) {

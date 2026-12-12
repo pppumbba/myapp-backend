@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Meta;
+use App\Models\MetaApp;
 use App\Support\Access;
 use App\Support\Builders;
+use App\Support\MetaSettings;
 use App\Support\MetaVersions;
 use App\Support\Translations;
 use Illuminate\Http\JsonResponse;
@@ -22,7 +24,7 @@ class MetaController extends Controller
     /** GET /metas — every meta, with its type and how many rows it has. */
     public function index(Request $request): JsonResponse
     {
-        $metas = Access::viewable(Meta::query(), $request->user())->with(['type:id,code,name', 'refMeta:id,code,name', 'widget:id,code,name,renderer,icon', 'links', 'notificationLink', 'tags'])
+        $metas = Access::viewable(Meta::query(), $request->user())->with(['type:id,code,name', 'refMeta:id,code,name', 'widget:id,code,name,renderer,icon', 'links', 'notificationLink', 'tags', ...MetaSettings::RELATIONS])
             ->withCount('params')
             ->orderBy('name')
             ->get();
@@ -165,7 +167,7 @@ class MetaController extends Controller
             'is_log' => ['sometimes', 'boolean'],
             'is_public' => ['sometimes', 'boolean'],
             'is_open' => ['sometimes', 'boolean'],
-            'type_id' => ['nullable', 'integer', 'exists:meta_types,id'],
+            'type_id' => ['nullable', 'integer', Rule::exists('meta_types', 'id')->whereNull('parent_id')],
             'ref_meta_id' => ['nullable', 'integer', 'exists:metas,id'],
             // A widget meta's library entry (see Widget).
             'widget_id' => ['nullable', 'integer', 'exists:widgets,id'],
@@ -202,8 +204,8 @@ class MetaController extends Controller
                 'json_config.mobile.package_id' => [
                     'nullable', 'string', 'max:100', 'regex:/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/',
                     function (string $attribute, mixed $value, \Closure $fail) use ($current) {
-                        $taken = Meta::query()->when($current, fn ($q) => $q->whereKeyNot($current->id))
-                            ->where('json_config->mobile->package_id', $value)->exists();
+                        $taken = MetaApp::query()->when($current, fn ($q) => $q->where('meta_id', '<>', $current->id))
+                            ->where('mobile->package_id', $value)->exists();
                         if ($taken) {
                             $fail(__('Another app already uses this package id.'));
                         }

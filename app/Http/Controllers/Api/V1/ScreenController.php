@@ -21,7 +21,7 @@ class ScreenController extends Controller
         $screens = Access::viewable(Meta::query(), $request->user())
             ->whereHas('type', fn ($q) => $q->where('code', 'screen'))
             ->where('is_active', true)
-            ->get(['metas.id', 'metas.code', 'metas.name', 'metas.json_config']);
+            ->get(['metas.id', 'metas.code', 'metas.name', 'metas.path']);
 
         $apps = MetaParam::whereIn('ref_meta_id', $screens->pluck('id'))
             ->whereHas('main.type', fn ($q) => $q->where('code', 'app'))
@@ -32,7 +32,7 @@ class ScreenController extends Controller
             'id' => $screen->id,
             'code' => $screen->code,
             'name' => $screen->name,
-            'path' => $screen->json_config['path'] ?? null,
+            'path' => $screen->path,
             'app_ids' => $apps->get($screen->id, collect())->pluck('main_meta_id')->unique()->values()->all(),
         ])->filter(fn (array $s) => $s['path'])->values());
     }

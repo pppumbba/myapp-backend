@@ -78,7 +78,10 @@ return new class extends Migration
      */
     private function stored(array $columns): array
     {
-        $columns['colors'] = $columns['colors'] === null ? null : json_encode($columns['colors']);
+        // MetaCalendar no longer has colours (2026_12_12_000006 drops them); older code did.
+        if (array_key_exists('colors', $columns)) {
+            $columns['colors'] = $columns['colors'] === null ? null : json_encode($columns['colors']);
+        }
 
         return $columns;
     }

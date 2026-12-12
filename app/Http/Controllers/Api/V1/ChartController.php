@@ -15,13 +15,15 @@ use Illuminate\Http\Request;
  */
 class ChartController extends Controller
 {
-    /** GET /metas/{meta}/chart?from=&to= — the chart as saved. */
+    /** GET /metas/{meta}/chart?from=&to=&filter[column]=value — the chart as saved; filter[] changes its filters' values. */
     public function show(Request $request, Meta $meta): JsonResponse
     {
         Access::require($request->user(), $meta, 'view');
         $this->requireChart($meta);
 
-        return response()->json(ChartQuery::run($meta, $meta->json_config ?? [], $request->user(), $request->query('from'), $request->query('to')));
+        $filters = $request->query('filter');
+
+        return response()->json(ChartQuery::run($meta, $meta->json_config ?? [], $request->user(), $request->query('from'), $request->query('to'), is_array($filters) ? $filters : []));
     }
 
     /** POST /metas/{meta}/chart/preview {config, from, to} — its builder tries a config before saving it. */

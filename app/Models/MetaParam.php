@@ -4,9 +4,12 @@ namespace App\Models;
 
 use App\Casts\MetaConfig;
 use App\Models\Concerns\HasMetaLinks;
+use App\Support\MetaSettings;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * One row of a meta's structure. Its meaning depends on the owner's type:
@@ -20,15 +23,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * shows its display_field (by default the looked-up meta's is_label field, else name).
  * is_label marks the field that names a meta's records; is_parent the field holding the id of
  * a record's parent in the same table, so a grid shows them as a tree. Links to other metas inside
- * json_config live in meta_meta_map (see MetaConfig). widget_position is where a datagrid's
- * column sits when the grid shows its records as widgets (json_config.view).
+ * json_config live in meta_meta_map (see MetaConfig).
+ *
+ * Rows of the MetaSettings::PARAM_TYPES (a drilldown, a workspace's header fields) hold settings,
+ * not fields: queries leave them out (the "fields" scope), and json_config shows them.
  */
 class MetaParam extends Model
 {
     use HasMetaLinks;
 
-    /** Where a column can sit on a record's widget. */
-    public const WIDGET_POSITIONS = ['image', 'title', 'subtitle', 'badge', 'body', 'footer'];
+    /** What a field is to its meta (position): a gantt's or calendar's start, end, title… One field each per meta. */
+    public const POSITIONS = ['start', 'end', 'title', 'group', 'detail', 'color', 'progress', 'duration', 'legend', 'row', 'column', 'value', 'weight'];
 
     /** How a field takes its value when a consolidate button merges records (Consolidate). */
     public const GROUP_TYPES = ['group', 'sum', 'avg', 'min', 'max', 'count', 'concat', 'first', 'last'];
@@ -45,7 +50,7 @@ class MetaParam extends Model
         'data_type',
         'data_mask',
         'render_type',
-        'widget_position',
+        'position',
         'icon_cls',
         'main_meta_id',
         'ref_meta_id',
@@ -70,11 +75,42 @@ class MetaParam extends Model
         'is_parent',
     ];
 
-    /** Links show inside json_config, as the screens read them. */
-    protected $hidden = ['links'];
+    /** Links and a column's drilldown show inside json_config, as the screens read them. */
+    protected $hidden = ['links', 'drilldownSetting'];
 
-    /** Loaded with the params, in one query: json_config reads them for every param. */
-    protected $with = ['links'];
+    /** Loaded with the params, one query each: json_config reads them for every param. */
+    protected $with = ['links', 'drilldownSetting'];
+
+    /**
+     * A column's drilldown set with json_config, waiting for the save (see MetaSettings): [the
+     * drilldown or null], or null when json_config wasn't set.
+     *
+     * @var array{0: ?array}|null
+     */
+    public ?array $pendingDrilldown = null;
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope('fields', fn (Builder $q) => $q->whereNotIn($q->getModel()->qualifyColumn('data_type'), MetaSettings::PARAM_TYPES));
+        static::saved(function (MetaParam $param) {
+            // A position is one field's: giving it to this one takes it from the others.
+            if ($param->position !== null && $param->wasChanged('position') || $param->wasRecentlyCreated && $param->position !== null) {
+                static::query()->where('main_meta_id', $param->main_meta_id)->whereKeyNot($param->id)->where('position', $param->position)->update(['position' => null]);
+            }
+            if ($param->pendingDrilldown !== null) {
+                [$drill] = $param->pendingDrilldown;
+                $param->pendingDrilldown = null;
+                MetaSettings::storeParamDrilldown($param, $drill);
+                $param->unsetRelation('drilldownSetting');
+            }
+        });
+    }
+
+    /** A column's drilldown: the drilldown param under it (see MetaSettings). */
+    public function drilldownSetting(): HasOne
+    {
+        return $this->hasOne(MetaParam::class, 'parent_id')->withoutGlobalScope('fields')->where('data_type', 'drilldown');
+    }
 
     /** For a lookup, the field it shows, so screens needn't load the looked-up meta to know. */
     protected $appends = ['display_as'];

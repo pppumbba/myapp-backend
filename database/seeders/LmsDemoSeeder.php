@@ -153,16 +153,16 @@ class LmsDemoSeeder extends Seeder
 
         $course = ['is_select' => true, 'ref_meta_id' => $courseGrid->id, 'render_type' => 'lookup', 'display_field' => 'title'];
 
-        $timeline = $this->meta('lms_course_timeline', 'Course timeline', 'gantt', 'lms_courses', 'When each course runs, by category.', $courseForm, [
+        $timelineConfig = [
             'start_field' => 'start_date',
             'end_field' => 'end_date',
             'title_field' => 'title',
             'group_field' => 'category',
             'detail_field' => 'level',
-            'item_label' => 'course',
             'color_field' => 'status',
-            'colors' => ['draft' => 'gray', 'published' => 'purple', 'in progress' => 'blue', 'completed' => 'green', 'archived' => 'gray'],
-        ]);
+        ];
+        $timeline = $this->meta('lms_course_timeline', 'Course timeline', 'gantt', 'lms_courses', 'When each course runs, by category.');
+        $this->recordActions($timeline, $courseForm, 'course');
         $this->params($timeline, [
             ['id', 'ID', 'integer', ['is_primary' => true, 'is_show' => false]],
             ['title', 'Course', 'string', ['is_criteria' => true]],
@@ -172,6 +172,8 @@ class LmsDemoSeeder extends Seeder
             ['end_date', 'Ends', 'date'],
             ['status', 'Status', 'string'],
         ]);
+        // Its start, end, title… fields are positions on its params: set once the params are there.
+        $timeline->update(['json_config' => $timelineConfig]);
 
         $sessionForm = $this->meta('lms_session_form', 'Class session form', 'form', 'lms_sessions', 'Schedule a lecture, workshop or exam.');
         $this->params($sessionForm, [
@@ -184,14 +186,15 @@ class LmsDemoSeeder extends Seeder
             ['location', 'Location', 'string'],
         ]);
 
-        $schedule = $this->meta('lms_schedule', 'Class schedule', 'calendar', 'lms_sessions', 'Lectures, workshops and exams.', $sessionForm, [
+        // Its start, end, title… fields are positions on its params: set once the params are there.
+        $scheduleConfig = [
             'start_field' => 'starts_at',
             'end_field' => 'ends_at',
             'title_field' => 'title',
-            'item_label' => 'class',
             'color_field' => 'kind',
-            'colors' => ['lecture' => 'blue', 'workshop' => 'purple', 'exam' => 'red', 'office hours' => 'green'],
-        ]);
+        ];
+        $schedule = $this->meta('lms_schedule', 'Class schedule', 'calendar', 'lms_sessions', 'Lectures, workshops and exams.');
+        $this->recordActions($schedule, $sessionForm, 'class');
         $this->params($schedule, [
             ['id', 'ID', 'integer', ['is_primary' => true, 'is_show' => false]],
             ['title', 'Title', 'string', ['is_criteria' => true]],
@@ -200,6 +203,7 @@ class LmsDemoSeeder extends Seeder
             ['starts_at', 'Starts', 'datetime'],
             ['ends_at', 'Ends', 'datetime'],
         ]);
+        $schedule->update(['json_config' => $scheduleConfig]);
 
         $enrollmentForm = $this->meta('lms_enrollment_form', 'Enrollment form', 'form', 'lms_enrollments', 'Sign a student up for a course, or update how they are doing.');
         $this->params($enrollmentForm, [

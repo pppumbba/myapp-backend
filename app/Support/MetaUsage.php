@@ -43,16 +43,20 @@ class MetaUsage
             $by = $isWidget && $meta->ref_meta_id ? (int) $meta->ref_meta_id : $meta->id;
             $prefix = $isWidget ? "Widget “{$meta->name}”" : 'Setting';
             if (! $isWidget) {
-                $add($meta->ref_meta_id, $by, 'Built on it');
+                $add($meta->ref_meta_id, $by, $typeOf($meta->id) === 'app' ? 'Menu style' : 'Built on it');
             }
             foreach (self::jsonMetaIds($meta->json_config) as [$key, $id]) {
                 $add($id, $by, $isWidget && $key === 'meta_id' ? $prefix : "{$prefix}: {$key}");
             }
         }
 
-        foreach (DB::table('meta_params')->get(['main_meta_id', 'ref_meta_id', 'json_config', 'label_name', 'param_name', 'field_path']) as $param) {
+        foreach (DB::table('meta_params')->get(['main_meta_id', 'ref_meta_id', 'json_config', 'label_name', 'param_name', 'field_path', 'data_type']) as $param) {
             $label = $param->label_name ?: ($param->param_name ?: $param->field_path);
-            $what = $typeOf((int) $param->main_meta_id) === 'website' ? "Page “{$label}”" : "Field “{$label}”";
+            $what = match (true) {
+                $param->data_type === 'drilldown' => 'Drilldown'.($param->label_name ? " “{$param->label_name}”" : ''),
+                $typeOf((int) $param->main_meta_id) === 'website' => "Page “{$label}”",
+                default => "Field “{$label}”",
+            };
             $add($param->ref_meta_id, (int) $param->main_meta_id, $what);
             foreach (self::jsonMetaIds($param->json_config) as [$key, $id]) {
                 $add($id, (int) $param->main_meta_id, "{$what}: {$key}");
@@ -79,6 +83,9 @@ class MetaUsage
         }
         foreach (DB::table('meta_meta_map')->get(['src_meta_id', 'trg_meta_id', 'type']) as $link) {
             $add($link->trg_meta_id, (int) $link->src_meta_id, 'Link'.($link->type ? " ({$link->type})" : ''));
+        }
+        foreach (DB::table('meta_forms')->whereNotNull('print_meta_id')->get(['meta_id', 'print_meta_id']) as $form) {
+            $add($form->print_meta_id, (int) $form->meta_id, 'Save and print');
         }
         foreach (DB::table('meta_notification_map')->whereNotNull('meta_id')->get(['notification_id', 'meta_id']) as $watch) {
             $add($watch->meta_id, (int) $watch->notification_id, 'Notification watches it');

@@ -25,6 +25,17 @@ use Illuminate\Support\Facades\DB;
  */
 class GanttDemoSeeder extends Seeder
 {
+    /** The timeline's settings: which field is its start, end, title… (positions on its params). */
+    private const TIMELINE = [
+        'start_field' => 'start_date',
+        'end_field' => 'end_date',
+        'title_field' => 'name',
+        'progress_field' => 'progress',
+        'group_field' => 'project_id',
+        'detail_field' => 'assignee',
+        'color_field' => 'status',
+    ];
+
     use SeedsActions;
 
     private const PROJECT_STATUSES = ['planning', 'active', 'on hold', 'done'];
@@ -91,16 +102,8 @@ class GanttDemoSeeder extends Seeder
             ['status', 'Status', 'string', ['render_type' => 'status', 'is_criteria' => true]],
         ]);
 
-        $timeline = $this->meta('pm_timeline', 'Timeline', 'gantt', 'pm_tasks', 'Tasks by project over the coming weeks.', $taskForm, [
-            'start_field' => 'start_date',
-            'end_field' => 'end_date',
-            'title_field' => 'name',
-            'progress_field' => 'progress',
-            'group_field' => 'project_id',
-            'detail_field' => 'assignee',
-            'color_field' => 'status',
-            'colors' => ['planned' => 'gray', 'in progress' => 'blue', 'blocked' => 'red', 'done' => 'green'],
-        ]);
+        $timeline = $this->meta('pm_timeline', 'Timeline', 'gantt', 'pm_tasks', 'Tasks by project over the coming weeks.');
+        $this->recordActions($timeline, $taskForm, 'task');
         $this->params($timeline, [
             ['id', 'ID', 'integer', ['is_primary' => true, 'is_show' => false]],
             ['name', 'Task', 'string', ['is_criteria' => true]],
@@ -111,6 +114,8 @@ class GanttDemoSeeder extends Seeder
             ['progress', 'Progress', 'integer'],
             ['status', 'Status', 'string'],
         ]);
+        // Its start, end, title… fields are positions on its params: set once the params are there.
+        $timeline->update(['json_config' => self::TIMELINE]);
 
         $app = $this->meta('pm_app', 'Projects', 'app', null, 'Project plans, tasks and progress.');
         $this->params($app, [

@@ -22,6 +22,7 @@ class MetaCopy
         'wfm_statuses' => 'workflow_meta_id', 'wfm_transitions' => 'workflow_meta_id', 'params' => 'main_meta_id',
         'actions' => 'grid_meta_id', 'permissions' => 'meta_id', 'process_steps' => 'main_process_id',
         'process_transitions' => 'main_process_id', 'links' => 'src_meta_id', 'notification' => 'notification_id', 'tags' => 'meta_id', 'translations' => 'meta_id', 'calendar' => 'meta_id',
+        'grid' => 'meta_id', 'form' => 'meta_id', 'app' => 'meta_id', 'styles' => 'meta_id',
     ];
 
     /** A new meta like the source, under a new code and name. */

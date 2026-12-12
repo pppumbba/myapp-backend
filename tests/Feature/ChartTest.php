@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\Meta;
+use App\Models\MetaParam;
 use App\Models\MetaType;
 use App\Models\User;
 use Database\Seeders\ProcurementDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -103,6 +105,56 @@ class ChartTest extends TestCase
 
         $chart = Meta::create(['code' => 'users_chart', 'name' => 'Users', 'type_id' => MetaType::where('code', 'chart')->value('id'), 'table_name' => 'users', 'json_config' => ['type' => 'kpi']]);
         $this->getJson("/api/metas/{$chart->id}/chart")->assertStatus(422);
+    }
+
+    public function test_values_group_by_split_and_filters_are_the_charts_params(): void
+    {
+        $id = $this->metaId('proc_chart_spend_by_week');
+        $config = [
+            'type' => 'column', 'x' => 'supplier_id', 'x_lookup' => ['meta_id' => $this->metaId('proc_suppliers_grid'), 'label_field' => 'name'], 'split' => 'status',
+            'format' => 'money', 'bucket' => 'month', 'sort' => 'label', 'limit' => 5, 'date_field' => 'order_date',
+            'measures' => [['agg' => 'sum', 'column' => 'total_amount', 'label' => 'Spend'], ['agg' => 'count']],
+            'filters' => [['column' => 'total_amount', 'op' => '>', 'value' => 1000000, 'label' => 'Over']],
+        ];
+        $this->putJson("/api/metas/{$id}", ['json_config' => $config])->assertOk();
+
+        $params = MetaParam::where('main_meta_id', $id)->orderBy('order_number')->get();
+        $this->assertSame(
+            [
+                ['total_amount', 'sum', false, false, false, 'money'], ['', 'count', false, false, false, 'money'], ['supplier_id', null, true, false, false, 'month'],
+                ['status', null, false, true, false, 'string'], ['total_amount', null, false, false, true, 'string'], ['order_date', null, false, false, true, 'date'],
+            ],
+            $params->map(fn ($p) => [$p->field_path, $p->group_type, $p->is_label, $p->is_parent, $p->is_criteria, $p->data_type])->all(),
+        );
+        $this->assertSame(['1000000', 'Over', 'name', 'label', '5'], [$params[4]->default_value, $params[4]->label_name, $params[2]->display_field, $params[2]->default_value, $params[2]->max_value]);
+        // Nothing is left in json_config; the kind is a sub type of chart.
+        $this->assertNull(DB::table('metas')->where('id', $id)->value('json_config'));
+        $this->assertSame('chart_column', MetaType::whereKey(Meta::whereKey($id)->value('sub_meta_type_id'))->value('code'));
+        $this->assertNotContains('chart_column', collect($this->getJson('/api/meta-types')->json())->pluck('code')->all());
+        $this->assertEquals($config, $this->getJson("/api/metas/{$id}")->json('json_config'));
+    }
+
+    public function test_viewers_change_a_filters_value_and_an_empty_one_drops_it(): void
+    {
+        $id = $this->metaId('proc_chart_spend_by_week');
+        $this->putJson("/api/metas/{$id}", ['json_config' => ['type' => 'column', 'x' => 'status', 'measures' => [['agg' => 'count']], 'filters' => [['column' => 'total_amount', 'op' => '>', 'value' => 1000000]]]])->assertOk();
+
+        $this->getJson("/api/metas/{$id}/chart")->assertOk()->assertJsonCount(3, 'rows')
+            ->assertJsonPath('filters.0.column', 'total_amount')->assertJsonPath('filters.0.label', 'Total amount')
+            ->assertJsonPath('filters.0.value', 1000000)->assertJsonPath('filters.0.kind', 'number');
+        $all = array_sum(array_column(array_column($this->getJson("/api/metas/{$id}/chart?filter[total_amount]=")->assertOk()->assertJsonPath('filters.0.current', null)->json('rows'), 'values'), 'm0'));
+        $this->assertSame(4, $all);
+        $this->getJson("/api/metas/{$id}/chart?filter[total_amount]=99999999999&filter[password]=x")->assertOk()->assertJsonCount(0, 'rows');
+    }
+
+    public function test_a_chart_without_table_or_sql_reads_its_query_meta(): void
+    {
+        $query = Meta::create(['code' => 'orders_query', 'name' => 'Orders query', 'type_id' => MetaType::where('code', 'query')->value('id'), 'query_string' => 'SELECT status, total_amount FROM proc_purchase_orders']);
+        $chart = Meta::create(['code' => 'orders_by_status', 'name' => 'Orders by status', 'type_id' => MetaType::where('code', 'chart')->value('id'), 'ref_meta_id' => $query->id,
+            'json_config' => ['type' => 'kpi', 'measures' => [['agg' => 'sum', 'column' => 'total_amount']]]]);
+
+        $this->getJson("/api/metas/{$chart->id}/columns")->assertOk()->assertJsonPath('0.name', 'status');
+        $this->getJson("/api/metas/{$chart->id}/chart")->assertOk()->assertJsonPath('kpi.value', 16225000);
     }
 
     public function test_only_admins_preview_or_list_columns(): void

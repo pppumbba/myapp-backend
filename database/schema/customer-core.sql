@@ -170,18 +170,24 @@ CREATE TABLE `meta_actions` (
   CONSTRAINT `meta_actions_chk_1` CHECK (json_valid(`json_config`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
+CREATE TABLE `meta_apps` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `meta_id` bigint unsigned NOT NULL,
+  `menu_side` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `mobile` json DEFAULT NULL,
+  `show_icon` tinyint(1) DEFAULT NULL,
+  `show_cover` tinyint(1) DEFAULT NULL,
+  `show_background` tinyint(1) DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `meta_apps_meta_id_unique` (`meta_id`),
+  CONSTRAINT `meta_apps_meta_id_foreign` FOREIGN KEY (`meta_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
 CREATE TABLE `meta_calendars` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `meta_id` bigint unsigned NOT NULL,
-  `start_field` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `end_field` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `duration_field` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `title_field` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `color_field` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `colors` json DEFAULT NULL,
-  `legend_field` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `group_field` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `item_label` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `default_view` varchar(8) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `day_start` tinyint unsigned DEFAULT NULL,
   `day_end` tinyint unsigned DEFAULT NULL,
@@ -190,6 +196,43 @@ CREATE TABLE `meta_calendars` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `meta_calendars_meta_id_unique` (`meta_id`),
   CONSTRAINT `meta_calendars_meta_id_foreign` FOREIGN KEY (`meta_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
+CREATE TABLE `meta_datagrids` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `meta_id` bigint unsigned NOT NULL,
+  `sort` json DEFAULT NULL,
+  `group_by` json DEFAULT NULL,
+  `frozen_columns` smallint unsigned DEFAULT NULL,
+  `row_numbers` tinyint(1) DEFAULT NULL,
+  `row_height` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `row_actions` tinyint(1) DEFAULT NULL,
+  `pagination` tinyint(1) DEFAULT NULL,
+  `page_size` int unsigned DEFAULT NULL,
+  `page_sizes` json DEFAULT NULL,
+  `height` int unsigned DEFAULT NULL,
+  `width` int unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `meta_datagrids_meta_id_unique` (`meta_id`),
+  CONSTRAINT `meta_datagrids_meta_id_foreign` FOREIGN KEY (`meta_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
+CREATE TABLE `meta_forms` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `meta_id` bigint unsigned NOT NULL,
+  `layout` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `save_and_add` tinyint(1) DEFAULT NULL,
+  `process_main_at` json DEFAULT NULL,
+  `print_meta_id` bigint unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `meta_forms_meta_id_unique` (`meta_id`),
+  KEY `meta_forms_print_meta_id_foreign` (`print_meta_id`),
+  CONSTRAINT `meta_forms_meta_id_foreign` FOREIGN KEY (`meta_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `meta_forms_print_meta_id_foreign` FOREIGN KEY (`print_meta_id`) REFERENCES `metas` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `meta_meta_map` (
@@ -240,7 +283,7 @@ CREATE TABLE `meta_params` (
   `data_type` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `data_mask` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `render_type` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `widget_position` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `position` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `icon_cls` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `main_meta_id` bigint unsigned NOT NULL,
   `parent_id` bigint unsigned DEFAULT NULL,
@@ -390,6 +433,24 @@ CREATE TABLE `meta_structures` (
   CONSTRAINT `meta_structures_chk_1` CHECK (json_valid(`columns`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
+CREATE TABLE `meta_styles` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `meta_id` bigint unsigned NOT NULL,
+  `param_id` bigint unsigned DEFAULT NULL,
+  `order_number` int unsigned NOT NULL DEFAULT '1',
+  `criteria` text COLLATE utf8mb4_unicode_ci,
+  `text_style` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `text_color` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `background_color` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `meta_styles_param_id_foreign` (`param_id`),
+  KEY `meta_styles_meta_id_order_number_index` (`meta_id`,`order_number`),
+  CONSTRAINT `meta_styles_meta_id_foreign` FOREIGN KEY (`meta_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `meta_styles_param_id_foreign` FOREIGN KEY (`param_id`) REFERENCES `meta_params` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
 CREATE TABLE `meta_tag_map` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `meta_id` bigint unsigned NOT NULL,
@@ -405,12 +466,15 @@ CREATE TABLE `meta_tag_map` (
 -- @@
 CREATE TABLE `meta_types` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `parent_id` bigint unsigned DEFAULT NULL,
   `code` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `is_active` tinyint(1) NOT NULL DEFAULT '1',
   `description` text COLLATE utf8mb4_unicode_ci,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `meta_types_code_unique` (`code`)
+  UNIQUE KEY `meta_types_code_unique` (`code`),
+  KEY `meta_types_parent_id_foreign` (`parent_id`),
+  CONSTRAINT `meta_types_parent_id_foreign` FOREIGN KEY (`parent_id`) REFERENCES `meta_types` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `meta_versions` (
@@ -454,6 +518,9 @@ CREATE TABLE `metas` (
   `created_by` bigint unsigned DEFAULT NULL,
   `updated_by` bigint unsigned DEFAULT NULL,
   `ref_meta_id` bigint unsigned DEFAULT NULL,
+  `path` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `style` varchar(30) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `filter_layout` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `description` text COLLATE utf8mb4_unicode_ci,
   `table_name` varchar(191) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `image_path` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -464,6 +531,7 @@ CREATE TABLE `metas` (
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `type_id` bigint unsigned DEFAULT NULL,
+  `sub_meta_type_id` bigint unsigned DEFAULT NULL,
   `widget_id` bigint unsigned DEFAULT NULL,
   `load_expression_string` longtext COLLATE utf8mb4_unicode_ci,
   `event_expression_string` longtext COLLATE utf8mb4_unicode_ci,
@@ -486,7 +554,9 @@ CREATE TABLE `metas` (
   KEY `metas_type_id_foreign` (`type_id`),
   KEY `metas_widget_id_foreign` (`widget_id`),
   KEY `metas_table_name_index` (`table_name`),
+  KEY `metas_sub_meta_type_id_foreign` (`sub_meta_type_id`),
   CONSTRAINT `metas_ref_meta_id_foreign` FOREIGN KEY (`ref_meta_id`) REFERENCES `metas` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `metas_sub_meta_type_id_foreign` FOREIGN KEY (`sub_meta_type_id`) REFERENCES `meta_types` (`id`) ON DELETE SET NULL,
   CONSTRAINT `metas_type_id_foreign` FOREIGN KEY (`type_id`) REFERENCES `meta_types` (`id`),
   CONSTRAINT `metas_widget_id_foreign` FOREIGN KEY (`widget_id`) REFERENCES `widgets` (`id`) ON DELETE SET NULL,
   CONSTRAINT `metas_chk_1` CHECK (json_valid(`json_config`))
@@ -752,7 +822,7 @@ CREATE TABLE `wfm_status` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `code` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `workflow_meta_id` bigint unsigned NOT NULL,
+  `workflow_meta_id` bigint unsigned DEFAULT NULL,
   `color` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `meta_id` bigint unsigned DEFAULT NULL,
   `label_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -818,6 +888,17 @@ CREATE TABLE `wfm_transition` (
   CONSTRAINT `wfm_transition_prev_status_id_foreign` FOREIGN KEY (`prev_status_id`) REFERENCES `wfm_status` (`id`) ON DELETE CASCADE,
   CONSTRAINT `wfm_transition_source_id_foreign` FOREIGN KEY (`source_id`) REFERENCES `metas` (`id`) ON DELETE SET NULL,
   CONSTRAINT `wfm_transition_workflow_meta_id_foreign` FOREIGN KEY (`workflow_meta_id`) REFERENCES `metas` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
+CREATE TABLE `wfm_transition_roles` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `transition_id` bigint unsigned NOT NULL,
+  `role_id` bigint unsigned NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `wfm_transition_roles_transition_id_role_id_unique` (`transition_id`,`role_id`),
+  KEY `wfm_transition_roles_role_id_foreign` (`role_id`),
+  CONSTRAINT `wfm_transition_roles_role_id_foreign` FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `wfm_transition_roles_transition_id_foreign` FOREIGN KEY (`transition_id`) REFERENCES `wfm_transition` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `widgets` (
@@ -889,59 +970,81 @@ CREATE TRIGGER `config_user_value_check_update` BEFORE UPDATE ON `config_user_va
                     END IF;
                 END
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('1', 'app', 'App', '1', 'An application with a menu that links to its screens.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('1', NULL, 'app', 'App', '1', 'An application with a menu that links to its screens.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('2', 'datagrid', 'Data grid', '1', 'A table of records with columns, sorting and filters.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('2', NULL, 'datagrid', 'Data grid', '1', 'A table of records with columns, sorting and filters.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('3', 'form', 'Form', '1', 'Fields for creating or editing one record.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('3', NULL, 'form', 'Form', '1', 'Fields for creating or editing one record.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('4', 'calendar', 'Calendar', '1', 'Records shown as events on a calendar.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('4', NULL, 'calendar', 'Calendar', '1', 'Records shown as events on a calendar.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('5', 'tabs', 'Tabs', '1', 'Several screens grouped under tabs.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('5', NULL, 'tabs', 'Tabs', '1', 'Several screens grouped under tabs.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('31', 'gantt', 'Gantt chart', '1', 'Records shown as bars on a timeline, like project tasks.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('31', NULL, 'gantt', 'Gantt chart', '1', 'Records shown as bars on a timeline, like project tasks.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('55', 'get', 'Get', '1', 'A query that decides the values a form opens with.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('55', NULL, 'get', 'Get', '1', 'A query that decides the values a form opens with.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('90', 'workflow', 'Workflow', '1', 'Statuses and the moves between them, for the records of a table.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('90', NULL, 'workflow', 'Workflow', '1', 'Statuses and the moves between them, for the records of a table.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('106', 'dashboard', 'Dashboard', '1', 'A layout of charts, each placed and sized on a grid.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('106', NULL, 'dashboard', 'Dashboard', '1', 'A layout of charts, each placed and sized on a grid.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('107', 'chart', 'Chart', '1', 'Numbers from a table or query, drawn as a chart or a single figure.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('107', NULL, 'chart', 'Chart', '1', 'Numbers from a table or query, drawn as a chart or a single figure.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('126', 'statement', 'Statement', '1', 'Records grouped by columns, with subtotals and a grand total, to print or export.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('126', NULL, 'statement', 'Statement', '1', 'Records grouped by columns, with subtotals and a grand total, to print or export.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('127', 'report', 'Report', '1', 'A printable document for one record, such as a purchase order.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('127', NULL, 'report', 'Report', '1', 'A printable document for one record, such as a purchase order.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('150', 'excel_import', 'Excel import', '1', 'Loads the rows of an Excel file into a table, each column mapped and checked by a row.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('150', NULL, 'excel_import', 'Excel import', '1', 'Loads the rows of an Excel file into a table, each column mapped and checked by a row.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('163', 'page', 'Page', '1', 'A page built from widgets: headings, text, images, buttons, charts and grids.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('163', NULL, 'page', 'Page', '1', 'A page built from widgets: headings, text, images, buttons, charts and grids.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('164', 'widget', 'Widget', '1', 'One widget from the library, with its settings, placed on pages.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('164', NULL, 'widget', 'Widget', '1', 'One widget from the library, with its settings, placed on pages.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('193', 'widget_template', 'Widget template', '1', 'The parts of a composite widget, laid out like a page.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('193', NULL, 'widget_template', 'Widget template', '1', 'The parts of a composite widget, laid out like a page.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('209', 'notification', 'Notification', '1', 'A message sent to people when records are added, changed or move to a status.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('209', NULL, 'notification', 'Notification', '1', 'A message sent to people when records are added, changed or move to a status.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('243', 'workspace', 'Workspace', '1', 'One record and everything about it, such as a tender with its items, bidders and evaluation.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('243', NULL, 'workspace', 'Workspace', '1', 'One record and everything about it, such as a tender with its items, bidders and evaluation.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('244', 'matrix', 'Matrix', '1', 'A value for each pair of records from two grids, such as each bidder’s price for each item.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('244', NULL, 'matrix', 'Matrix', '1', 'A value for each pair of records from two grids, such as each bidder’s price for each item.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('281', 'stage_query', 'Stage query', '1', 'SQL that changes data (INSERT, UPDATE, DELETE) with named parameters, run by hand, after a form saves or on a schedule.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('281', NULL, 'stage_query', 'Stage query', '1', 'SQL that changes data (INSERT, UPDATE, DELETE) with named parameters, run by hand, after a form saves or on a schedule.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('421', 'query', 'Query', '1', 'A SELECT drawn by dragging tables and views, joining them and picking columns, filters, groups and order; grids and other queries read it.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('421', NULL, 'query', 'Query', '1', 'A SELECT drawn by dragging tables and views, joining them and picking columns, filters, groups and order; grids and other queries read it.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('463', 'theme', 'Theme', '1', 'How the app looks: brand colour, greys, corners, font and size, in light and dark. Users pick one; one is the default, and an app can have its own.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('463', NULL, 'theme', 'Theme', '1', 'How the app looks: brand colour, greys, corners, font and size, in light and dark. Users pick one; one is the default, and an app can have its own.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('485', 'website', 'Website', '1', 'A public website: pages from the page builder with addresses, a menu, its own domains, publishing and visit counts.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('485', NULL, 'website', 'Website', '1', 'A public website: pages from the page builder with addresses, a menu, its own domains, publishing and visit counts.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('624', 'screen', 'Screen', '1', 'A built-in screen of the system, such as market contracts, placed in an app’s menu like any other meta.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('624', NULL, 'screen', 'Screen', '1', 'A built-in screen of the system, such as market contracts, placed in an app’s menu like any other meta.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('673', 'structure', 'Structure', '1', 'A database table: its params are the columns. Apply to database creates the table, then adds and changes columns.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('673', NULL, 'structure', 'Structure', '1', 'A database table: its params are the columns. Apply to database creates the table, then adds and changes columns.')
 -- @@
-INSERT INTO `meta_types` (`id`, `code`, `name`, `is_active`, `description`) VALUES ('675', 'menu_style', 'Menu style', '1', 'A look for an app’s side menu: background, edge, corners, gap, width and items. Made once, picked by any app.')
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('675', NULL, 'menu_style', 'Menu style', '1', 'A look for an app’s side menu: background, edge, corners, gap, width and items. Made once, picked by any app.')
 -- @@
 INSERT INTO `meta_types` (`code`, `name`, `is_active`, `description`) VALUES ('project', 'Project', '1', 'A set of metas worked on together, in folders: its params map the metas to it. Opened in the project manager.')
+-- @@
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('678', '107', 'chart_column', 'Columns', '1', 'A chart drawn as Columns.')
+-- @@
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('679', '107', 'chart_bar', 'Bars', '1', 'A chart drawn as Bars.')
+-- @@
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('680', '107', 'chart_line', 'Line', '1', 'A chart drawn as Line.')
+-- @@
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('681', '107', 'chart_area', 'Area', '1', 'A chart drawn as Area.')
+-- @@
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('682', '107', 'chart_pie', 'Pie', '1', 'A chart drawn as Pie.')
+-- @@
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('683', '107', 'chart_donut', 'Donut', '1', 'A chart drawn as Donut.')
+-- @@
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('684', '107', 'chart_kpi', 'Figure', '1', 'A chart drawn as Figure.')
+-- @@
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('685', '107', 'chart_table', 'Table', '1', 'A chart drawn as Table.')
+-- @@
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('686', '150', 'excel_import_insert', 'Add rows', '1', NULL)
+-- @@
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('687', '150', 'excel_import_update', 'Update rows', '1', NULL)
+-- @@
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('688', '150', 'excel_import_upsert', 'Add or update rows', '1', NULL)
 -- @@
 INSERT INTO `languages` (`id`, `code`, `name`, `is_source`, `is_default`, `is_active`, `order_number`, `created_at`, `updated_at`) VALUES ('1', 'en', 'English', '1', '1', '1', '1', '2026-10-25 16:26:50', '2026-10-27 07:15:05')
 -- @@
@@ -1302,5 +1405,35 @@ INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000054_creat
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_05_000001_add_background_path_to_metas_table', 1)
 -- @@
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_07_000001_add_subgrids_to_eam_asset_register', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_08_000000_create_wfm_transition_roles_table', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_09_000000_add_project_meta_type', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_10_000000_allow_global_wfm_statuses', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_12_000000_move_meta_settings_to_tables', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_12_000001_move_chart_settings_to_params', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_12_000002_chart_kinds_and_settings_in_params', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_12_000003_add_position_to_meta_params', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_12_000004_move_calendar_fields_to_param_positions', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_12_000005_remove_gantt_colour_lists', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_12_000006_remove_calendar_colour_lists', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_12_000007_add_filter_layout_to_metas', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_12_000008_gantt_and_calendar_forms_to_buttons', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_12_000009_remove_grid_card_views', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_12_000010_move_matrix_settings_to_params', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_12_000011_excel_import_modes_and_keys', 1)
 -- @@
 SET FOREIGN_KEY_CHECKS = 1

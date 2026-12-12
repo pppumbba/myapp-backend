@@ -89,13 +89,15 @@ class CalendarDemoSeeder extends Seeder
             ['organizer', 'Organizer', 'string', ['is_criteria' => true]],
         ]);
 
-        $calendar = $this->meta('cal_calendar', 'Team calendar', 'calendar', 'cal_events', 'Meetings, deadlines and time off.', $eventForm, [
+        // Its start, end, title… fields are positions on its params: set once the params are there.
+        $calendarConfig = [
             'start_field' => 'starts_at',
             'end_field' => 'ends_at',
             'title_field' => 'title',
             'color_field' => 'category',
-            'colors' => ['meeting' => 'blue', 'deadline' => 'red', 'training' => 'purple', 'travel' => 'amber', 'holiday' => 'green'],
-        ]);
+        ];
+        $calendar = $this->meta('cal_calendar', 'Team calendar', 'calendar', 'cal_events', 'Meetings, deadlines and time off.');
+        $this->recordActions($calendar, $eventForm, 'event');
         $this->params($calendar, [
             ['id', 'ID', 'integer', ['is_primary' => true, 'is_show' => false]],
             ['title', 'Title', 'string', ['is_criteria' => true]],
@@ -104,6 +106,7 @@ class CalendarDemoSeeder extends Seeder
             ['ends_at', 'Ends', 'datetime'],
             ['room_id', 'Room', 'integer', $room],
         ]);
+        $calendar->update(['json_config' => $calendarConfig]);
 
         $app = $this->meta('cal_app', 'Calendar', 'app', null, 'Team events, meetings and rooms.');
         $this->params($app, [

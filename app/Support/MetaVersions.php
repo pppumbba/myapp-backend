@@ -71,6 +71,11 @@ class MetaVersions
             ]],
             // A calendar's settings (see HasCalendarSettings).
             'calendar' => ['table' => 'meta_calendars', 'scope' => $own('meta_id'), 'self' => [], 'refs' => []],
+            // A grid's, form's and app's settings and a grid's style rules (see MetaSettings).
+            'grid' => ['table' => 'meta_datagrids', 'scope' => $own('meta_id'), 'self' => [], 'refs' => []],
+            'form' => ['table' => 'meta_forms', 'scope' => $own('meta_id'), 'self' => [], 'refs' => ['print_meta_id' => ['metas', false]]],
+            'app' => ['table' => 'meta_apps', 'scope' => $own('meta_id'), 'self' => [], 'refs' => []],
+            'styles' => ['table' => 'meta_styles', 'scope' => $own('meta_id'), 'self' => [], 'refs' => ['param_id' => ['meta_params', false]]],
             'tags' => ['table' => 'meta_tag_map', 'scope' => $own('meta_id'), 'self' => [], 'refs' => ['tag_id' => ['tags', true]]],
             // Texts in other languages (see Translations); row_id points into the table named by table_name, so it is last.
             'translations' => ['table' => 'translations', 'scope' => $own('meta_id'), 'self' => [], 'refs' => []],
@@ -216,7 +221,7 @@ class MetaVersions
     public static function restore(MetaVersion $version, ?User $user): array
     {
         $before = self::saveIfChanged($version->meta_id, $user, "Before restoring version {$version->version_no}");
-        $snapshot = $version->snapshot;
+        $snapshot = self::upgrade($version->snapshot);
         $warnings = [];
 
         try {
@@ -274,9 +279,57 @@ class MetaVersions
             abort(422, 'The database refused to restore this version: '.($e->errorInfo[2] ?? 'unknown error').'.');
         }
 
+        // A version from before settings had tables of their own keeps them in json_config: they move now.
+        MetaSettings::store($version->meta_id, false);
         Translations::forget($version->meta_id);
 
         return ['saved_first' => $before?->version_no, 'warnings' => array_values(array_unique($warnings))];
+    }
+
+    /**
+     * Settings an older snapshot (a version, an export file) keeps in a part's columns that are gone
+     * now go into the meta's json_config, where restoring or importing moves them to their place:
+     * a calendar's fields (meta_calendars → positions), a grid's filter_layout (meta_datagrids → metas),
+     * a matrix's grids (meta_meta_map matrix_rows/matrix_columns → its params' ref_meta_id).
+     */
+    public static function upgrade(array $snapshot): array
+    {
+        $sides = [];
+        foreach ((array) ($snapshot['parts']['links'] ?? []) as $i => $link) {
+            $side = ['matrix_rows' => 'rows', 'matrix_columns' => 'columns'][$link['type'] ?? ''] ?? null;
+            if ($side !== null) {
+                $sides[$side] = $link['trg_meta_id'] ?? null;
+                unset($snapshot['parts']['links'][$i]);
+            }
+        }
+        if ($sides !== []) {
+            $snapshot['parts']['links'] = array_values($snapshot['parts']['links']);
+            $config = $snapshot['meta']['json_config'] ?? null;
+            $asText = ! is_array($config);
+            $config = is_string($config) ? (json_decode($config, true) ?: []) : (is_array($config) ? $config : []);
+            foreach ($sides as $side => $id) {
+                $config[$side] = ['meta_id' => $id] + (array) ($config[$side] ?? []);
+            }
+            $snapshot['meta']['json_config'] = $asText ? json_encode($config) : $config;
+        }
+
+        $calendar = $snapshot['parts']['calendar'][0] ?? null;
+        $grid = $snapshot['parts']['grid'][0] ?? null;
+        $fields = [
+            ...(is_array($calendar) ? array_intersect_key($calendar, MetaSettings::CALENDAR_FIELDS) : []),
+            ...(is_array($grid) ? array_intersect_key($grid, ['filter_layout' => true]) : []),
+        ];
+        $fields = array_filter($fields, fn ($v) => $v !== null && $v !== '');
+        if ($fields === []) {
+            return $snapshot;
+        }
+        $config = $snapshot['meta']['json_config'] ?? null;
+        $asText = ! is_array($config);
+        $config = is_string($config) ? (json_decode($config, true) ?: []) : (is_array($config) ? $config : []);
+        // Kept as it came: a version holds the json text, an export file may hold it decoded.
+        $snapshot['meta']['json_config'] = $asText ? json_encode([...$config, ...$fields]) : [...$config, ...$fields];
+
+        return $snapshot;
     }
 
     /** A row with its references checked: a gone one cleared, or null when the row needs it. */

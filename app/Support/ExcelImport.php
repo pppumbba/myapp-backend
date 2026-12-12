@@ -24,10 +24,10 @@ use Illuminate\Support\Facades\Validator;
  * looked-up record's display_field in the file and saves its value_field. default_value
  * fills empty cells of new records, and a param whose column is missing from the file.
  *
- * The meta's json_config: mode "insert" (default) adds every row; "update" changes the
- * records whose key columns (json_config.key, else the is_unique params, else the primary
- * key) match, leaving out empty cells; "upsert" does either. sheet (name or position) and
- * header_row (default 1) say where the table starts.
+ * The meta's mode is its sub type (shown as json_config.mode): "insert" (default) adds every row;
+ * "update" changes the records whose key columns (its is_label params, shown as json_config.key,
+ * else the is_unique params, else the primary key) match, leaving out empty cells; "upsert" does
+ * either. json_config sheet (name or position) and header_row (default 1) say where the table starts.
  *
  * Every row is checked before any is written: one problem anywhere, and nothing is saved.
  */

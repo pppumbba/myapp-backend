@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Meta;
+use App\Models\MetaForm;
 use App\Models\MetaMetaMap;
 use App\Models\MetaNotificationMap;
 use App\Models\MetaParam;
@@ -37,15 +38,19 @@ class MetaMapTest extends TestCase
         return json_decode(DB::table($table)->where('id', $id)->value('json_config') ?? 'null', true);
     }
 
-    public function test_a_drilldown_is_a_map_row_and_reads_back_inside_json_config(): void
+    public function test_a_drilldown_is_a_param_with_its_values_as_map_rows_and_reads_back_inside_json_config(): void
     {
         $grid = $this->meta('proc_orders_grid');
         $report = $this->meta('proc_order_report');
 
+        // The drilldown is a param of the grid: the meta it opens and its label; it isn't one of the grid's columns.
+        $drill = MetaParam::withoutGlobalScope('fields')->where(['main_meta_id' => $grid->id, 'data_type' => 'drilldown'])->sole();
+        $this->assertSame([$report->id, 'Print order', null], [$drill->ref_meta_id, $drill->label_name, $drill->parent_id]);
+        $this->assertFalse(MetaParam::where('main_meta_id', $grid->id)->where('data_type', 'drilldown')->exists());
+        // Each value it passes is a map row of that param.
         $link = MetaMetaMap::where(['src_meta_id' => $grid->id, 'type' => 'drilldown'])->sole();
-        $this->assertSame([$report->id, 'id', 'id', null], [$link->trg_meta_id, $link->src_path, $link->trg_path, $link->src_param_id]);
-        // Only what isn't a link stays in the column.
-        $this->assertSame(['label' => 'Print order'], $this->storedConfig('metas', $grid->id)['drilldown']);
+        $this->assertSame([$report->id, 'id', 'id', $drill->id], [$link->trg_meta_id, $link->src_path, $link->trg_path, $link->src_param_id]);
+        $this->assertArrayNotHasKey('drilldown', $this->storedConfig('metas', $grid->id) ?? []);
 
         $this->getJson("/api/metas/{$grid->id}")->assertOk()
             ->assertJsonPath('json_config.drilldown', ['meta_id' => $report->id, 'params' => ['id' => 'id'], 'label' => 'Print order']);
@@ -123,17 +128,17 @@ class MetaMapTest extends TestCase
         $this->assertSame('code', $param->displayField());
     }
 
-    public function test_a_forms_print_report_is_a_print_link(): void
+    public function test_a_forms_print_report_is_kept_in_its_form_settings(): void
     {
         $form = $this->meta('proc_order_form');
         $report = $this->meta('proc_order_report');
 
         $this->getJson("/api/metas/{$form->id}")->assertJsonPath('json_config.print_meta_id', $report->id);
-        $this->assertSame($report->id, MetaMetaMap::where(['src_meta_id' => $form->id, 'type' => 'print'])->value('trg_meta_id'));
+        $this->assertSame($report->id, MetaForm::where('meta_id', $form->id)->value('print_meta_id'));
 
         $this->putJson("/api/metas/{$form->id}", ['json_config' => ['print_meta_id' => null, 'save_and_add' => false]])->assertOk()
             ->assertJsonPath('json_config', ['save_and_add' => false]);
-        $this->assertSame(0, MetaMetaMap::where(['src_meta_id' => $form->id, 'type' => 'print'])->count());
+        $this->assertNull(MetaForm::where('meta_id', $form->id)->value('print_meta_id'));
     }
 
     public function test_a_version_restores_links_too(): void

@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A link from one meta (src, and the param holding it) to another (trg), of a type:
- * drilldown, subgrid, scope, detail, matrix_rows, matrix_columns or link. src_path and
+ * drilldown, subgrid, scope, detail or link (matrix_rows and matrix_columns until 2026_12_12_000010). src_path and
  * trg_path are a pair of fields it matches up. See App\Support\MetaLinks.
  */
 class MetaMetaMap extends Model

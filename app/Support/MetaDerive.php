@@ -131,6 +131,10 @@ class MetaDerive
                 'form', 'datagrid', 'excel_import' => ! $p->is_primary,
                 default => (bool) $p->is_show,
             };
+            if ($type === 'excel_import') {
+                // An import's is_label columns match the records it updates: none to start with.
+                $keep['is_label'] = false;
+            }
             MetaParam::create($keep + [
                 'main_meta_id' => $meta->id, 'order_number' => ++$order, 'is_show' => $show,
                 'label_name' => $p->label_name ?: Str::headline($p->field_path),

@@ -32,8 +32,8 @@ class MetaUsageTest extends TestCase
     {
         Sanctum::actingAs(User::factory()->admin()->create());
         $suppliers = $this->meta('suppliers', 'datagrid', ['table_name' => 'suppliers']);
-        $form = $this->meta('order_form', 'form', ['table_name' => 'orders']);
-        $grid = $this->meta('orders', 'datagrid', ['table_name' => 'orders', 'json_config' => ['print_meta_id' => $suppliers->id]]);
+        $form = $this->meta('order_form', 'form', ['table_name' => 'orders', 'json_config' => ['print_meta_id' => $suppliers->id]]);
+        $grid = $this->meta('orders', 'datagrid', ['table_name' => 'orders', 'json_config' => ['drilldown' => ['meta_id' => $suppliers->id, 'label' => 'Open supplier']]]);
         MetaParam::create(['main_meta_id' => $form->id, 'order_number' => 1, 'field_path' => 'supplier_id', 'param_name' => 'supplier_id', 'label_name' => 'Supplier', 'data_type' => 'integer', 'ref_meta_id' => $suppliers->id]);
         DB::table('meta_actions')->insert(['grid_meta_id' => $grid->id, 'action' => 'add', 'label' => 'New order', 'form_meta_id' => $form->id]);
         $page = $this->meta('home', 'page');
@@ -42,7 +42,7 @@ class MetaUsageTest extends TestCase
 
         $rows = collect($this->getJson('/api/meta-usage')->assertOk()->json())->keyBy('code');
 
-        $this->assertSame([['Order form', 'Field “Supplier”'], ['Orders', 'Link (print)']], $this->uses($rows['suppliers']['used_by']));
+        $this->assertSame([['Order form', 'Field “Supplier”'], ['Order form', 'Save and print'], ['Orders', 'Drilldown “Open supplier”']], $this->uses($rows['suppliers']['used_by']));
         $this->assertSame([['Orders', 'Button “New order” opens it']], $this->uses($rows['order_form']['used_by']));
         // A widget counts as its page using what it shows, and is not listed itself.
         $this->assertSame([['Home', 'Widget “Home orders”']], $this->uses($rows['orders']['used_by']));
@@ -50,7 +50,7 @@ class MetaUsageTest extends TestCase
         $this->assertSame([], $rows['home']['used_by']);
         $this->assertSame([], $rows['old_report']['used_by']);
 
-        $this->assertSame([['Order form', 'Field “Supplier”'], ['Orders', 'Link (print)']], $this->uses($this->getJson("/api/metas/{$suppliers->id}/usage")->assertOk()->json()));
+        $this->assertSame([['Order form', 'Field “Supplier”'], ['Order form', 'Save and print'], ['Orders', 'Drilldown “Open supplier”']], $this->uses($this->getJson("/api/metas/{$suppliers->id}/usage")->assertOk()->json()));
         $this->getJson("/api/metas/{$unused->id}/usage")->assertOk()->assertExactJson([]);
     }
 

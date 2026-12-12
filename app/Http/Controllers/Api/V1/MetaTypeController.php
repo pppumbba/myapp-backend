@@ -12,7 +12,8 @@ class MetaTypeController extends Controller
     public function index(): JsonResponse
     {
         return response()->json(
-            MetaType::where('is_active', true)->orderBy('name')->get(['id', 'code', 'name', 'description'])
+            // Sub types (a chart's kind) are picked inside their type, not as types.
+            MetaType::where('is_active', true)->whereNull('parent_id')->orderBy('name')->get(['id', 'code', 'name', 'description'])
         );
     }
 }

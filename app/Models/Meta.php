@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Casts\MetaConfig;
 use App\Models\Concerns\HasCalendarSettings;
 use App\Models\Concerns\HasMetaLinks;
+use App\Models\Concerns\HasSettingTables;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -14,12 +15,14 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 /**
  * A screen or setting of the builder. Links to other metas inside json_config live in
  * meta_meta_map, and what a notification watches in meta_notification_map (see MetaConfig).
- * A calendar's settings live in meta_calendars (see HasCalendarSettings).
+ * A calendar's settings live in meta_calendars (see HasCalendarSettings); a grid's, form's and
+ * app's in their own tables, columns and setting params (see HasSettingTables, MetaSettings).
  */
 class Meta extends Model
 {
     use HasCalendarSettings;
     use HasMetaLinks;
+    use HasSettingTables;
 
     protected $table = 'metas';
 
@@ -41,7 +44,10 @@ class Meta extends Model
      * Links show inside json_config, as the screens read them. A service's headers and list body
      * may hold credentials, so only admins see them (MetaController makes them visible).
      */
-    protected $hidden = ['links', 'notificationLink', 'calendar', 'service_headers', 'service_list_body'];
+    protected $hidden = [
+        'links', 'notificationLink', 'calendar', 'gridSettings', 'formSettings', 'appSettings', 'styleRules', 'settingParams',
+        'service_headers', 'service_list_body',
+    ];
 
     protected $casts = [
         'is_active' => 'boolean',

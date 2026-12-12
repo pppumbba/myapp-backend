@@ -20,12 +20,14 @@ use Illuminate\Support\Facades\DB;
  * leaves them alone.
  *
  *   a meta's json_config                       a param's json_config
- *   drilldown {meta_id, params, label}         drilldown (a column's)
- *   rows.meta_id, columns.meta_id (matrix)     params {target: source} (a subgrid's)
- *   link_meta_id (notification)                scope {field: record field} (a section's)
- *   print_meta_id (a form's Save and print)
+ *   link_meta_id (notification)                params {target: source} (a subgrid's)
+ *                                              scope {field: record field} (a section's)
  *   source_meta_id or workflow_meta_id,        foreign_key (a detail's line column)
  *   status_id (notification)                   label_field (old name of display_field)
+ *
+ * A drilldown's values passed are meta_meta_map rows too, of its drilldown param, and a form's
+ * print_meta_id is in meta_forms, and a matrix's grids are its params' ref_meta_id: MetaSettings
+ * keeps them.
  *
  * A map row's src is the meta (and param) holding the setting, trg the meta it points at,
  * and src_path / trg_path a pair of fields matched up: the clicked row's field and the
@@ -35,10 +37,10 @@ use Illuminate\Support\Facades\DB;
 class MetaLinks
 {
     /** Link types a meta's own json_config holds. */
-    public const META_TYPES = ['drilldown', 'matrix_rows', 'matrix_columns', 'link', 'print'];
+    public const META_TYPES = ['link'];
 
     /** Link types a param's json_config holds. */
-    public const PARAM_TYPES = ['drilldown', 'subgrid', 'scope', 'detail'];
+    public const PARAM_TYPES = ['subgrid', 'scope', 'detail'];
 
     /** Param link types whose target is the param's ref_meta_id. */
     public const REF_TYPES = ['subgrid', 'scope', 'detail'];
@@ -54,17 +56,6 @@ class MetaLinks
         $links = [];
         $notification = null;
         $attributes = [];
-
-        $drill = $config['drilldown'] ?? null;
-        if (is_array($drill) && is_numeric($drill['meta_id'] ?? null)) {
-            array_push($links, ...self::pairs('drilldown', (int) $drill['meta_id'], (array) ($drill['params'] ?? [])));
-            $rest = array_diff_key($drill, ['meta_id' => 1, 'params' => 1]);
-            if ($rest) {
-                $config['drilldown'] = $rest;
-            } else {
-                unset($config['drilldown']);
-            }
-        }
 
         if ($forParam) {
             foreach (['params' => 'subgrid', 'scope' => 'scope'] as $key => $type) {
@@ -82,13 +73,7 @@ class MetaLinks
             }
             unset($config['label_field']);
         } else {
-            foreach (['rows' => 'matrix_rows', 'columns' => 'matrix_columns'] as $key => $type) {
-                if (is_array($config[$key] ?? null) && is_numeric($config[$key]['meta_id'] ?? null)) {
-                    $links[] = ['type' => $type, 'trg_meta_id' => (int) $config[$key]['meta_id'], 'src_path' => null, 'trg_path' => null];
-                    unset($config[$key]['meta_id']);
-                }
-            }
-            foreach (['link_meta_id' => 'link', 'print_meta_id' => 'print'] as $key => $type) {
+            foreach (['link_meta_id' => 'link'] as $key => $type) {
                 if (is_numeric($config[$key] ?? null)) {
                     $links[] = ['type' => $type, 'trg_meta_id' => (int) $config[$key], 'src_path' => null, 'trg_path' => null];
                 }
@@ -119,10 +104,6 @@ class MetaLinks
         $pairs = fn (Collection $rows) => $rows->filter(fn ($r) => $r->trg_path !== null && $r->trg_path !== '')
             ->mapWithKeys(fn ($r) => [$r->trg_path => (string) $r->src_path])->all();
 
-        if ($drill = $byType->get('drilldown')) {
-            $config['drilldown'] = ['meta_id' => $drill->first()->trg_meta_id, 'params' => (object) $pairs($drill)] + (array) ($config['drilldown'] ?? []);
-        }
-
         if ($forParam) {
             if ($rows = $byType->get('subgrid')) {
                 $config['params'] = (object) $pairs($rows);
@@ -134,12 +115,7 @@ class MetaLinks
                 $config['foreign_key'] = $row->trg_path;
             }
         } else {
-            foreach (['matrix_rows' => 'rows', 'matrix_columns' => 'columns'] as $type => $key) {
-                if ($row = $byType->get($type)?->first()) {
-                    $config[$key] = ['meta_id' => $row->trg_meta_id] + (array) ($config[$key] ?? []);
-                }
-            }
-            foreach (['link' => 'link_meta_id', 'print' => 'print_meta_id'] as $type => $key) {
+            foreach (['link' => 'link_meta_id'] as $type => $key) {
                 if ($row = $byType->get($type)?->first()) {
                     $config[$key] = $row->trg_meta_id;
                 }

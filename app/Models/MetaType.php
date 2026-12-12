@@ -9,7 +9,7 @@ class MetaType extends Model
 {
     protected $table = 'meta_types';
 
-    protected $fillable = ['code', 'name', 'is_active', 'description'];
+    protected $fillable = ['parent_id', 'code', 'name', 'is_active', 'description'];
 
     protected $casts = [
         'is_active' => 'boolean',

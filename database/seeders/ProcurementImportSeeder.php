@@ -44,9 +44,10 @@ class ProcurementImportSeeder extends Seeder
             return;
         }
 
-        $items = $this->meta('proc_items_import', 'Import items', 'proc_items', 'Adds new items and updates known ones, matched by item code.', ['mode' => 'upsert', 'key' => ['code']]);
+        $items = $this->meta('proc_items_import', 'Import items', 'proc_items', 'Adds new items and updates known ones, matched by item code.', ['mode' => 'upsert']);
         $this->params($items, [
-            ['code', 'Item code', 'string', ['is_required' => true, 'is_unique' => true]],
+            // is_label: the column matching the item to update.
+            ['code', 'Item code', 'string', ['is_required' => true, 'is_unique' => true, 'is_label' => true]],
             ['name', 'Name', 'string', ['is_required' => true]],
             ['category', 'Category', 'string'],
             ['unit', 'Unit', 'string', ['default_value' => 'pcs', 'json_config' => ['options' => self::UNITS]]],

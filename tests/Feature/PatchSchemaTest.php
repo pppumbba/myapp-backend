@@ -230,10 +230,10 @@ class PatchSchemaTest extends TestCase
     {
         $file = $this->releaseAndDrop();
         $this->assertArrayHasKey('meta_params', $file['schema']['tables']);
-        Schema::table('meta_params', fn ($table) => $table->dropColumn('widget_position'));
+        Schema::table('meta_params', fn ($table) => $table->dropColumn('position'));
 
-        $this->assertContains('meta_params.widget_position', $this->install($file)['schema']['columns']);
-        $this->assertTrue(Schema::hasColumn('meta_params', 'widget_position'));
+        $this->assertContains('meta_params.position', $this->install($file)['schema']['columns']);
+        $this->assertTrue(Schema::hasColumn('meta_params', 'position'));
     }
 
     public function test_private_tables_never_ship_rows(): void

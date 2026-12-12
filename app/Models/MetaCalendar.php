@@ -7,21 +7,20 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
 
 /**
- * A calendar meta's settings: which fields place, name, colour and group its records, and how it
- * opens. The API still shows them inside the meta's json_config, under the same keys (the
- * MetaConfig cast merges them in; Meta's saved hook moves them here).
+ * A calendar meta's settings that aren't fields: how it opens (no colour list: a record's colour is
+ * its colour field's value itself; no item label: its Add and Edit buttons have their own labels). Which
+ * fields place, name, colour and group its records are positions on its params (MetaSettings::
+ * CALENDAR_FIELDS). The API still shows all of them inside the meta's json_config, under the same
+ * keys (the MetaConfig cast merges them in; Meta's saved hooks move them out).
  */
 class MetaCalendar extends Model
 {
     /** The json_config keys kept here instead. */
-    public const KEYS = [
-        'start_field', 'end_field', 'duration_field', 'title_field', 'color_field', 'colors', 'legend_field',
-        'group_field', 'item_label', 'default_view', 'day_start', 'day_end',
-    ];
+    public const KEYS = ['default_view', 'day_start', 'day_end'];
 
     protected $fillable = ['meta_id', ...self::KEYS];
 
-    protected $casts = ['colors' => 'array', 'day_start' => 'integer', 'day_end' => 'integer'];
+    protected $casts = ['day_start' => 'integer', 'day_end' => 'integer'];
 
     /** @var array<string, ?int> The calendar meta type's id, per database (customer schemas). */
     private static array $typeIds = [];
@@ -77,7 +76,6 @@ class MetaCalendar extends Model
         foreach (self::KEYS as $key) {
             $value = $config[$key] ?? null;
             $columns[$key] = match ($key) {
-                'colors' => is_array($value) && $value !== [] ? $value : null,
                 'day_start', 'day_end' => is_numeric($value) ? max(0, min(24, (int) $value)) : null,
                 default => is_string($value) && trim($value) !== '' ? trim($value) : null,
             };

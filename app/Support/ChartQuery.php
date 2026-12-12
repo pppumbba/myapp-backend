@@ -14,15 +14,18 @@ use Illuminate\Support\Str;
 /**
  * Works out the numbers behind a chart meta.
  *
- * A chart reads from its table_name (any column of the table) or its query_string (the
- * query's columns; :user_id and :today are bound). Everything else is json_config:
+ * A chart reads from its query_string, its table_name (any column of the table) or, with
+ * neither, the query meta its ref_meta_id names (the query's columns; :user_id and :today are
+ * bound). Its values, group by, split and filters are its params (MetaSettings::chartConfig),
+ * shown in json_config like the rest:
  *
  *   type      column | bar | line | area | pie | donut | kpi | table
  *   x         the column to group by (not for kpi); bucket: day | week | month | quarter | year
  *             groups a date column by period
  *   measures  [{agg: count | sum | avg | min | max, column, label}], up to 4; count needs no column
  *   split     a column whose values become the series (only the first measure is used)
- *   filters   [{column, op: = != > >= < <= contains empty not_empty, value}]
+ *   filters   [{column, op: = != > >= < <= contains empty not_empty, value, label}]; the value is
+ *             the default: whoever views the chart may change it (run's $filterValues)
  *   date_field  the date column a dashboard's date range applies to; a kpi also gets the
  *             value for the period before
  *   sort      value (biggest first) | label; limit how many groups to keep
@@ -55,7 +58,7 @@ class ChartQuery
      */
     public static function columns(Meta $chart, ?User $user): array
     {
-        $sql = trim((string) $chart->query_string);
+        $sql = self::sql($chart);
         if ($sql === '') {
             return array_map(fn (array $c) => ['name' => $c['name'], 'kind' => self::kind($c['type_name'] ?? $c['type'] ?? '')], Schema::getColumns(self::table($chart)));
         }
@@ -83,14 +86,34 @@ class ChartQuery
     }
 
     /**
-     * Runs the chart. from/to (YYYY-MM-DD, both days included) narrow date_field.
+     * Runs the chart. from/to (YYYY-MM-DD, both days included) narrow date_field. $filterValues
+     * (column => value) change its filters' values: an empty one drops that filter; columns it has
+     * no filter on are ignored.
      *
-     * @return array{type: string, format: string, group_by: ?string, bucket: ?string, series: array, rows: array, truncated: bool, kpi?: array}
+     * @param  array<string, mixed>  $filterValues
+     * @return array{type: string, format: string, group_by: ?string, bucket: ?string, series: array, rows: array, truncated: bool, filters: array, kpi?: array}
      */
-    public static function run(Meta $chart, array $config, ?User $user, ?string $from = null, ?string $to = null): array
+    public static function run(Meta $chart, array $config, ?User $user, ?string $from = null, ?string $to = null, array $filterValues = []): array
     {
-        $names = array_column(self::columns($chart, $user), 'name');
+        $columns = self::columns($chart, $user);
+        $names = array_column($columns, 'name');
         $c = self::config($config, $names);
+        $kinds = array_column($columns, 'kind', 'name');
+        // What the viewer sees and may change; the default stays in "value".
+        $shown = [];
+        foreach ($c['filters'] as $i => $f) {
+            $current = $f['value'];
+            if (array_key_exists($f['column'], $filterValues) && ! in_array($f['op'], ['empty', 'not_empty'], true)) {
+                $given = $filterValues[$f['column']];
+                $current = $given === '' || $given === null ? null : (is_scalar($given) ? (string) $given : $f['value']);
+                if ($current === null) {
+                    unset($c['filters'][$i]);
+                } else {
+                    $c['filters'][$i]['value'] = $current;
+                }
+            }
+            $shown[] = ['column' => $f['column'], 'label' => $f['label'], 'op' => $f['op'], 'value' => $f['value'], 'current' => $current, 'kind' => $kinds[$f['column']] ?? 'text'];
+        }
         $range = [self::day($from), self::day($to)];
 
         $base = function (array $range) use ($chart, $user, $c, $names): Builder {
@@ -112,7 +135,7 @@ class ChartQuery
         };
 
         $series = array_map(fn (array $m, int $i) => ['key' => "m{$i}", 'label' => $m['label']], $c['measures'], array_keys($c['measures']));
-        $out = ['type' => $c['type'], 'format' => $c['format'], 'group_by' => $c['x'], 'bucket' => $c['bucket'], 'series' => $series, 'rows' => [], 'truncated' => false];
+        $out = ['type' => $c['type'], 'format' => $c['format'], 'group_by' => $c['x'], 'bucket' => $c['bucket'], 'series' => $series, 'rows' => [], 'truncated' => false, 'filters' => $shown];
 
         if ($c['type'] === 'kpi') {
             $value = fn (array $range) => self::read(function () use ($base, $range, $c) {
@@ -202,7 +225,9 @@ class ChartQuery
             abort_unless(in_array($op, self::OPERATORS, true), 422, __('A chart filter can\'t use ":op".', ['op' => $op]));
             $value = $f['value'] ?? null;
             abort_unless($value === null || is_scalar($value), 422, 'A chart filter value must be text or a number.');
-            $filters[] = ['column' => $column($f['column'] ?? null, 'filter column', true), 'op' => $op, 'value' => $value];
+            $col = $column($f['column'] ?? null, 'filter column', true);
+            $label = is_string($f['label'] ?? null) && $f['label'] !== '' ? $f['label'] : Str::ucfirst(Str::of($col)->replace('_', ' ')->lower()->toString());
+            $filters[] = ['column' => $col, 'op' => $op, 'value' => $value, 'label' => $label];
         }
 
         $lookup = $config['x_lookup'] ?? null;
@@ -238,9 +263,20 @@ class ChartQuery
         };
     }
 
-    private static function source(Meta $chart, ?User $user): Builder
+    /** The chart's SELECT: its own query_string, or with neither that nor a table, its query meta's. */
+    private static function sql(Meta $chart): string
     {
         $sql = trim((string) $chart->query_string);
+        if ($sql === '' && trim((string) $chart->table_name) === '') {
+            $sql = QueryDesign::readFrom($chart) ?? '';
+        }
+
+        return $sql;
+    }
+
+    private static function source(Meta $chart, ?User $user): Builder
+    {
+        $sql = self::sql($chart);
         if ($sql === '') {
             return DB::table(self::table($chart));
         }
@@ -253,7 +289,7 @@ class ChartQuery
     private static function table(Meta $chart): string
     {
         $table = trim((string) $chart->table_name);
-        abort_if($table === '', 422, 'This chart has no table or query to read from yet.');
+        abort_if($table === '', 422, 'This chart has no query, table or query meta to read from yet.');
         abort_if(in_array(strtolower($table), MetaDataController::BLOCKED_TABLES, true), 422, 'This table cannot be used by a meta.');
         abort_unless(Schema::hasTable($table), 422, __('The table ":table" does not exist.', ['table' => $table]));
 
