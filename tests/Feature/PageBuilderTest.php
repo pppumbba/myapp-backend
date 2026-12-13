@@ -148,6 +148,33 @@ class PageBuilderTest extends TestCase
         $this->assertDatabaseMissing('metas', ['id' => $part]);
     }
 
+    public function test_a_drawing_widget_gets_a_template_holding_its_drawing(): void
+    {
+        $widget = $this->postJson('/api/widgets', [
+            'code' => 'badge_card', 'name' => 'Badge card', 'renderer' => 'drawing',
+            'props' => [['key' => 'title', 'label' => 'Title', 'type' => 'text', 'default' => 'Hello']],
+        ])->assertCreated()->json();
+
+        // A setting's default is kept.
+        $this->assertSame('Hello', $widget['props'][0]['default']);
+
+        $template = Meta::find($widget['template_meta_id']);
+        $this->assertSame('widget_template', $template->type->code);
+        $this->assertSame('widget_badge_card_drawing', $template->code);
+        $this->assertSame(['w' => 320, 'h' => 200, 'shapes' => []], $template->json_config['drawing']);
+
+        // The editor saves the drawing into the template's json_config; other keys stay.
+        $drawing = ['w' => 400, 'h' => 120, 'shapes' => [['id' => 's1', 'type' => 'text', 'x' => 10, 'y' => 10, 'w' => 200, 'h' => 24, 'text' => '{{title}}']]];
+        $this->putJson("/api/metas/{$template->id}", ['json_config_patch' => ['drawing' => $drawing]])->assertOk();
+        $this->assertSame('{{title}}', $template->fresh()->json_config['drawing']['shapes'][0]['text']);
+
+        // Pages read it with the template, as composites do.
+        $this->getJson("/api/metas/{$template->id}/page")->assertOk()->assertJsonPath('meta.json_config.drawing.w', 400);
+
+        $this->deleteJson("/api/widgets/{$widget['id']}")->assertNoContent();
+        $this->assertDatabaseMissing('metas', ['id' => $template->id]);
+    }
+
     public function test_the_demo_contact_card_is_a_composite_with_parts(): void
     {
         $card = Widget::where('code', 'contact_card')->first();

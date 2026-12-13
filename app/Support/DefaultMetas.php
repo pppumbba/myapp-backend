@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\User;
+use Database\Seeders\WidgetSeeder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -43,6 +44,8 @@ class DefaultMetas
         if (! is_file($file)) {
             return ['metas' => 0, 'warnings' => []];
         }
+        // The widget library's rows come with the core structure; their settings are metas, made here.
+        (new WidgetSeeder)->run();
         $result = MetaTransfer::import(json_decode((string) file_get_contents($file), true), $replace ? 'replace' : 'skip', $user, false, 'Before installing the default apps');
 
         return [

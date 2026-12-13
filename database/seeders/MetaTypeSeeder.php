@@ -30,6 +30,7 @@ class MetaTypeSeeder extends Seeder
             ['code' => 'widget', 'name' => 'Widget', 'description' => 'One widget from the library, with its settings, placed on pages.'],
             ['code' => 'notification', 'name' => 'Notification', 'description' => 'A message sent to people when records are added, changed or move to a status.'],
             ['code' => 'widget_template', 'name' => 'Widget template', 'description' => 'The parts of a composite widget, laid out like a page.'],
+            ['code' => 'widget_def', 'name' => 'Widget settings', 'description' => 'A library widget\'s settings, one param each.'],
             ['code' => 'workspace', 'name' => 'Workspace', 'description' => 'One record and everything about it, such as a tender with its items, bidders and evaluation.'],
             ['code' => 'stage_query', 'name' => 'Stage query', 'description' => 'SQL that changes data (INSERT, UPDATE, DELETE) with named parameters, run by hand, after a form saves or on a schedule.'],
             ['code' => 'query', 'name' => 'Query', 'description' => 'A SELECT drawn by dragging tables and views, joining them and picking columns, filters, groups and order; grids and other queries read it.'],

@@ -47,6 +47,7 @@ use App\Http\Controllers\Api\V1\MobileController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\NotificationRuleController;
 use App\Http\Controllers\Api\V1\PageController;
+use App\Http\Controllers\Api\V1\GridWidgetViewController;
 use App\Http\Controllers\Api\V1\PatchController;
 use App\Http\Controllers\Api\V1\PermissionController;
 use App\Http\Controllers\Api\V1\PlatformController;
@@ -338,6 +339,8 @@ Route::middleware(['auth:sanctum', 'customer'])->group(function () {
     // The page builder: the widget library, and pages laid out from widget metas.
     Route::apiResource('widgets', WidgetController::class)->except('show');
     Route::put('/metas/{meta}/page', [PageController::class, 'save'])->middleware('meta.version');
+    // A datagrid's widget views: its rows shown as library widgets, columns mapped to settings.
+    Route::put('/metas/{meta}/widget-views', [GridWidgetViewController::class, 'save'])->middleware('meta.version');
     // The builder studio: an app's menu, a grid's columns, a form's fields or a tab set's tabs in one save.
     Route::put('/metas/{meta}/structure', [StructureController::class, 'save'])->middleware('meta.version');
     Route::put('/metas/{meta}/app', [StructureController::class, 'saveApp'])->middleware('meta.version');
@@ -466,6 +469,7 @@ $publicRoutes = function () {
     Route::post('/metas/{meta}/consolidate/{action}', [MetaDataController::class, 'consolidate']);
     Route::get('/metas/{meta}/chart', [ChartController::class, 'show']);
     Route::get('/metas/{meta}/page', [PageController::class, 'show']);
+    Route::get('/metas/{meta}/widget-views', [GridWidgetViewController::class, 'index']);
     Route::get('/metas/{meta}/matrix', [MatrixController::class, 'show']);
 
     // Records behind a datagrid or form meta.

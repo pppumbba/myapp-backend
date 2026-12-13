@@ -14,7 +14,8 @@ use Illuminate\Validation\Rule;
 
 /**
  * The page builder's widget library (see Widget). Everyone reads it; admins change it. A
- * composite entry gets its template meta (its parts, laid out like a page) when it is made.
+ * composite entry gets its template meta (its parts, laid out like a page) when it is made,
+ * and a drawing entry one holding its drawing (json_config.drawing).
  */
 class WidgetController extends Controller
 {
@@ -25,6 +26,7 @@ class WidgetController extends Controller
 
         return response()->json(
             Widget::query()
+                ->with('settingsMeta.params')
                 ->when(! $admin, fn ($q) => $q->where('is_active', true))
                 ->when($admin, fn ($q) => $q->withCount('metas'))
                 ->orderBy('order_number')->orderBy('name')
@@ -73,24 +75,30 @@ class WidgetController extends Controller
         return response()->json(null, 204);
     }
 
-    /** A composite with no template yet gets an empty one, ready for its parts. */
+    /**
+     * A composite or drawing with no template yet gets an empty one: ready for a composite's
+     * parts, or holding a blank drawing in json_config.drawing.
+     */
     private function withTemplate(Widget $widget, Request $request): Widget
     {
-        if ($widget->renderer !== 'composite' || $widget->template_meta_id) {
+        if (! in_array($widget->renderer, Widget::WITH_TEMPLATE, true) || $widget->template_meta_id) {
             return $widget;
         }
         $type = MetaType::where('code', 'widget_template')->value('id');
         abort_unless($type, 422, 'The widget_template meta type is missing. Run the MetaTypeSeeder.');
 
-        $code = 'widget_'.$widget->code.'_parts';
+        $drawing = $widget->renderer === 'drawing';
+        $suffix = $drawing ? 'drawing' : 'parts';
+        $code = 'widget_'.$widget->code.'_'.$suffix;
         for ($n = 2; Meta::where('code', $code)->exists(); $n++) {
-            $code = 'widget_'.$widget->code."_parts_{$n}";
+            $code = 'widget_'.$widget->code."_{$suffix}_{$n}";
         }
         $template = Meta::create([
             'code' => $code,
-            'name' => "{$widget->name} (parts)",
+            'name' => "{$widget->name} ({$suffix})",
             'type_id' => $type,
-            'description' => "The widgets the {$widget->name} widget is made of.",
+            'description' => $drawing ? "The shapes the {$widget->name} widget is drawn with." : "The widgets the {$widget->name} widget is made of.",
+            'json_config' => $drawing ? ['drawing' => ['w' => 320, 'h' => 200, 'shapes' => []]] : null,
             'is_active' => true,
             'created_by' => $request->user()->id,
             'updated_by' => $request->user()->id,
@@ -119,6 +127,8 @@ class WidgetController extends Controller
             'props.*.meta_types' => ['sometimes', 'array'],
             'props.*.fields' => ['sometimes', 'array'],
             'props.*.hint' => ['sometimes', 'nullable', 'string'],
+            // Without a rule the default is left out of the validated props, and lost.
+            'props.*.default' => ['sometimes', 'nullable'],
             'is_active' => ['sometimes', 'boolean'],
             'order_number' => ['sometimes', 'integer'],
         ]);

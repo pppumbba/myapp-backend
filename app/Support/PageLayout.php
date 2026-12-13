@@ -34,7 +34,7 @@ class PageLayout
     public static function items(Meta $page, ?User $user): array
     {
         $params = MetaParam::where('main_meta_id', $page->id)->where('is_show', true)->orderBy('order_number')->get();
-        $widgets = Meta::with(['widget', 'links', 'notificationLink'])->whereIn('id', $params->pluck('ref_meta_id')->filter())->get()
+        $widgets = Meta::with(['widget.settingsMeta.params', 'links', 'notificationLink'])->whereIn('id', $params->pluck('ref_meta_id')->filter())->get()
             ->filter(fn (Meta $w) => Access::can($user, $w, 'view'))->keyBy('id');
 
         return self::tree($params, $widgets, null);

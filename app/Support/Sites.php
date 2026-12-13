@@ -133,14 +133,15 @@ class Sites
      * A page as it would be published now: its address details and widgets, with the parts
      * of composite widgets it uses, as plain data.
      *
-     * @return array{title: string, description: ?string, image: ?string, items: array, templates: array<int, array>}
+     * @return array{title: string, description: ?string, image: ?string, items: array, templates: array<int, array>, drawings?: array<int, array>}
      */
     public static function snapshot(MetaParam $entry, User $user): array
     {
         $page = $entry->ref_meta_id ? Meta::find($entry->ref_meta_id) : null;
         $items = $page ? self::plain(PageLayout::items($page, $user)) : [];
         $templates = [];
-        self::collectTemplates($items, $user, $templates);
+        $drawings = [];
+        self::collectTemplates($items, $user, $templates, $drawings);
         $config = $entry->json_config ?? [];
 
         return [
@@ -149,6 +150,8 @@ class Sites
             'image' => self::text($config['image'] ?? null),
             'items' => $items,
             'templates' => $templates,
+            // Only when there are some, so pages without drawings keep the hash they were published with.
+            ...($drawings ? ['drawings' => $drawings] : []),
         ];
     }
 
@@ -678,17 +681,26 @@ class Sites
         ], $items);
     }
 
-    /** @param array<int, array> $templates */
-    private static function collectTemplates(array $items, User $user, array &$templates): void
+    /**
+     * The composites' parts and the drawings the items use, as visitors may not read their templates.
+     *
+     * @param  array<int, array>  $templates
+     * @param  array<int, array>  $drawings
+     */
+    private static function collectTemplates(array $items, User $user, array &$templates, array &$drawings): void
     {
         foreach ($items as $item) {
+            $drawingId = $item['widget']['renderer'] === 'drawing' ? (int) ($item['widget']['template_meta_id'] ?? 0) : 0;
+            if ($drawingId && ! isset($drawings[$drawingId])) {
+                $drawings[$drawingId] = (array) (Meta::find($drawingId)?->json_config['drawing'] ?? []);
+            }
             $templateId = $item['widget']['renderer'] === 'composite' ? (int) ($item['widget']['template_meta_id'] ?? 0) : 0;
             if ($templateId && ! isset($templates[$templateId]) && ($template = Meta::find($templateId))) {
                 $templates[$templateId] = [];
                 $templates[$templateId] = self::plain(PageLayout::items($template, $user));
-                self::collectTemplates($templates[$templateId], $user, $templates);
+                self::collectTemplates($templates[$templateId], $user, $templates, $drawings);
             }
-            self::collectTemplates($item['children'], $user, $templates);
+            self::collectTemplates($item['children'], $user, $templates, $drawings);
         }
     }
 

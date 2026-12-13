@@ -66,6 +66,11 @@ class MetaVersions
             'links' => ['table' => 'meta_meta_map', 'scope' => $own('src_meta_id'), 'self' => [], 'refs' => [
                 'trg_meta_id' => ['metas', true], 'src_param_id' => ['meta_params', true], 'trg_param_id' => ['meta_params', false],
             ]],
+            // Which column fills which setting, for the links above (a grid's widget views).
+            'param_maps' => ['table' => 'meta_param_map', 'scope' => fn (Builder $q, int $id) => $q
+                ->whereIn('meta_map_id', DB::table('meta_meta_map')->where('src_meta_id', $id)->select('id')), 'self' => [], 'refs' => [
+                    'meta_map_id' => ['meta_meta_map', true], 'src_param_id' => ['meta_params', true], 'trg_param_id' => ['meta_params', true],
+                ]],
             'notification' => ['table' => 'meta_notification_map', 'scope' => $own('notification_id'), 'self' => [], 'refs' => [
                 'meta_id' => ['metas', false], 'status_id' => ['wfm_status', false],
             ]],
