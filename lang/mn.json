@@ -472,5 +472,6 @@
   "Only apps have an icon and a cover.": "Зөвхөн апп дүрс болон нүүр зурагтай.",
   "The changes could not be saved.": "Өөрчлөлтүүдийг хадгалж чадсангүй.",
   "Only a project keeps open tabs.": "Зөвхөн төсөл нээлттэй табуудаа хадгална.",
-  "There is no meta \":code\" to open.": "Нээх \":code\" мета алга."
+  "There is no meta \":code\" to open.": "Нээх \":code\" мета алга.",
+  "Only a datagrid or a line form shows its rows as widgets.": "Зөвхөн хүснэгт эсвэл мөрийн форм мөрүүдээ виджетээр харуулна."
 }

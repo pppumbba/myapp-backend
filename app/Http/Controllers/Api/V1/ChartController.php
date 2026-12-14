@@ -15,7 +15,11 @@ use Illuminate\Http\Request;
  */
 class ChartController extends Controller
 {
-    /** GET /metas/{meta}/chart?from=&to=&filter[column]=value — the chart as saved; filter[] changes its filters' values. */
+    /**
+     * GET /metas/{meta}/chart?from=&to=&filter[column]=value&dashboard=id&dash[column]=value — the
+     * chart as saved; filter[] changes its filters' values; dash[] are the values of the dashboard's
+     * own filters, applied when the chart's data has that column.
+     */
     public function show(Request $request, Meta $meta): JsonResponse
     {
         Access::require($request->user(), $meta, 'view');
@@ -23,7 +27,38 @@ class ChartController extends Controller
 
         $filters = $request->query('filter');
 
-        return response()->json(ChartQuery::run($meta, $meta->json_config ?? [], $request->user(), $request->query('from'), $request->query('to'), is_array($filters) ? $filters : []));
+        return response()->json(ChartQuery::run($meta, $meta->json_config ?? [], $request->user(), $request->query('from'), $request->query('to'), is_array($filters) ? $filters : [], $this->dashboardFilters($request)));
+    }
+
+    /**
+     * The dashboard's filters with a value: its params marked is_criteria, field_path = the column.
+     * Text matches part of the value; a lookup, a list, a number, a date or yes/no the whole value.
+     *
+     * @return list<array{column: string, op: string, value: string}>
+     */
+    private function dashboardFilters(Request $request): array
+    {
+        $values = $request->query('dash');
+        if (! is_array($values) || ! $request->filled('dashboard')) {
+            return [];
+        }
+        $dashboard = Meta::with('type')->find((int) $request->query('dashboard'));
+        if (! $dashboard || $dashboard->type?->code !== 'dashboard') {
+            return [];
+        }
+        Access::require($request->user(), $dashboard, 'view');
+
+        $out = [];
+        foreach ($dashboard->params()->where('is_criteria', true)->get() as $p) {
+            $value = $values[$p->field_path] ?? null;
+            if (! is_scalar($value) || (string) $value === '') {
+                continue;
+            }
+            $whole = $p->is_select || $p->ref_meta_id || is_array($p->json_config['options'] ?? null) || ! in_array($p->data_type, ['string', 'text'], true);
+            $out[] = ['column' => $p->field_path, 'op' => $whole ? '=' : 'contains', 'value' => (string) $value];
+        }
+
+        return $out;
     }
 
     /** POST /metas/{meta}/chart/preview {config, from, to} — its builder tries a config before saving it. */

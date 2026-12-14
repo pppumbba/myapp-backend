@@ -12,6 +12,7 @@ use App\Support\Access;
 use App\Support\WidgetSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -23,8 +24,8 @@ class GridWidgetViewController extends Controller
 {
     public const TYPE = 'widget_view';
 
-    /** The grid types that list rows. */
-    private const GRID_TYPES = ['datagrid', 'statement'];
+    /** The types that list rows: grids, and forms (a detail's line form shows its lines). */
+    private const GRID_TYPES = ['datagrid', 'statement', 'form'];
 
     /**
      * GET /metas/{meta}/widget-views
@@ -46,9 +47,10 @@ class GridWidgetViewController extends Controller
     {
         Access::requireDesign($request->user(), $meta);
         $meta->loadMissing('type');
-        abort_unless(in_array($meta->type?->code, self::GRID_TYPES, true), 422, __('Only a datagrid shows its rows as widgets.'));
+        abort_unless(in_array($meta->type?->code, self::GRID_TYPES, true), 422, __('Only a datagrid or a line form shows its rows as widgets.'));
         $data = $request->validate([
-            'views' => ['present', 'array', 'max:20'],
+            // A line form's lines show as one widget (no switch), so it has at most one.
+            'views' => ['present', 'array', $meta->type?->code === 'form' ? 'max:1' : 'max:20'],
             'views.*.id' => ['nullable', 'integer'],
             'views.*.widget_id' => ['required', 'integer', 'exists:widgets,id'],
             'views.*.map' => ['present', 'array'],
@@ -91,7 +93,7 @@ class GridWidgetViewController extends Controller
         return response()->json($this->views($meta));
     }
 
-    /** @return \Illuminate\Support\Collection<int, MetaMetaMap> */
+    /** @return Collection<int, MetaMetaMap> */
     private function links(Meta $meta)
     {
         return MetaMetaMap::where('src_meta_id', $meta->id)->whereNull('src_param_id')->where('type', self::TYPE)->orderBy('id')->get();

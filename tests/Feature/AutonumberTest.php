@@ -88,6 +88,16 @@ class AutonumberTest extends TestCase
         $this->assertSame('PR-0001', $this->save(['request_no' => '']));
     }
 
+    public function test_saving_a_record_without_its_number_gives_it_one_and_keeps_one_it_has(): void
+    {
+        $blank = DB::table('proc_purchase_requests')->insertGetId(['request_no' => '', 'title' => 'Before numbering', 'quantity' => 1, 'status' => 'draft']);
+        $numbered = $this->save();
+
+        $this->putJson("/api/metas/{$this->form}/data/{$blank}", ['title' => 'Edited'])->assertOk()->assertJsonPath('request_no', 'PR-261021002');
+        $this->putJson("/api/metas/{$this->form}/data/{$blank}", ['title' => 'Again'])->assertOk()->assertJsonPath('request_no', 'PR-261021002');
+        $this->assertSame('PR-261021001', $numbered);
+    }
+
     public function test_the_purchase_order_form_numbers_its_orders(): void
     {
         $form = Meta::where('code', 'proc_order_form')->value('id');

@@ -110,6 +110,9 @@ class MetaActionController extends Controller
             'json_config.params.*' => ['string', 'max:255'],
             // When the button is there for a row: criteria on the row's fields (Criteria), e.g. "type_id == 1".
             'json_config.when' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            // Where its form opens, as a drilldown's: a modal (the default), a drawer, or full screen in place of the grid.
+            'json_config.open_in' => ['sometimes', 'nullable', 'in:modal,drawer,page'],
+            'json_config.class' => ['sometimes', 'nullable', 'in:primary,secondary,success,info,warning,danger,dark'],
         ]);
 
         try {

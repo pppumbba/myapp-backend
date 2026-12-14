@@ -45,4 +45,30 @@ class ActionConditionTest extends TestCase
             'json_config' => ['when' => 'type == (1'],
         ])->assertUnprocessable()->assertJsonValidationErrors('json_config.when');
     }
+
+    public function test_a_button_keeps_where_its_form_opens_and_refuses_an_unknown_place(): void
+    {
+        $this->postJson("/api/metas/{$this->grid->id}/actions", [
+            'action' => 'add', 'label' => 'Add', 'form_meta_id' => $this->form->id,
+            'json_config' => ['open_in' => 'drawer'],
+        ])->assertCreated()->assertJsonPath('json_config.open_in', 'drawer');
+
+        $this->postJson("/api/metas/{$this->grid->id}/actions", [
+            'action' => 'add', 'label' => 'Add', 'form_meta_id' => $this->form->id,
+            'json_config' => ['open_in' => 'sideways'],
+        ])->assertUnprocessable()->assertJsonValidationErrors('json_config.open_in');
+    }
+
+    public function test_a_button_keeps_its_class_and_refuses_an_unknown_one(): void
+    {
+        $this->postJson("/api/metas/{$this->grid->id}/actions", [
+            'action' => 'add', 'label' => 'Add', 'form_meta_id' => $this->form->id,
+            'json_config' => ['class' => 'success'],
+        ])->assertCreated()->assertJsonPath('json_config.class', 'success');
+
+        $this->postJson("/api/metas/{$this->grid->id}/actions", [
+            'action' => 'add', 'label' => 'Add', 'form_meta_id' => $this->form->id,
+            'json_config' => ['class' => 'sparkly'],
+        ])->assertUnprocessable()->assertJsonValidationErrors('json_config.class');
+    }
 }

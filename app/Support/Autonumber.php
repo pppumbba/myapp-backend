@@ -94,6 +94,30 @@ class Autonumber
     }
 
     /**
+     * On saving a record that exists: numbers each autonumbered field it would be left without
+     * (one saved before the field was numbered, or emptied), so a record always has its number.
+     * Its format reads the record as it is after this save. Call it inside the update's transaction.
+     *
+     * @param  Collection<int, MetaParam>  $params
+     * @param  array<string, mixed>  $data  the changes
+     * @param  object  $before  the record as it was
+     * @return array<string, mixed>
+     */
+    public static function fillMissing(string $table, Collection $params, array $data, object $before): array
+    {
+        $record = array_merge((array) $before, $data);
+        foreach ($params as $param) {
+            $config = self::config($param);
+            if ($config && in_array($record[$param->field_path] ?? null, [null, ''], true)) {
+                $data[$param->field_path] = self::next($table, $param->field_path, self::formatFor($config, $record), $record, true);
+                $record[$param->field_path] = $data[$param->field_path];
+            }
+        }
+
+        return $data;
+    }
+
+    /**
      * The numbers a new record would get now, without taking them, by field.
      *
      * @param  Collection<int, MetaParam>  $params

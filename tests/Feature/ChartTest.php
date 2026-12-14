@@ -147,6 +147,26 @@ class ChartTest extends TestCase
         $this->getJson("/api/metas/{$id}/chart?filter[total_amount]=99999999999&filter[password]=x")->assertOk()->assertJsonCount(0, 'rows');
     }
 
+    public function test_a_dashboards_filter_narrows_every_chart_that_has_its_column(): void
+    {
+        $id = $this->metaId('proc_chart_spend_by_week');
+        $this->putJson("/api/metas/{$id}", ['json_config' => ['type' => 'column', 'x' => 'status', 'measures' => [['agg' => 'count']]]])->assertOk();
+        $rows = $this->getJson("/api/metas/{$id}/chart")->assertOk()->json('rows');
+        $status = $rows[0]['x'];
+        $this->assertGreaterThan(1, count($rows));
+
+        $dashboard = Meta::create(['code' => 'test_dash', 'name' => 'Test dashboard', 'type_id' => MetaType::where('code', 'dashboard')->value('id')]);
+        MetaParam::create(['main_meta_id' => $dashboard->id, 'param_name' => 'status', 'field_path' => 'status', 'data_type' => 'string', 'is_criteria' => true, 'order_number' => 1, 'json_config' => ['options' => [['value' => $status, 'label' => $status]]]]);
+        MetaParam::create(['main_meta_id' => $dashboard->id, 'param_name' => 'region', 'field_path' => 'region', 'data_type' => 'string', 'is_criteria' => true, 'order_number' => 2]);
+
+        // Only rows with that status; the chart has no region column, so that filter is skipped; neither shows as the chart's own.
+        $this->getJson("/api/metas/{$id}/chart?dashboard={$dashboard->id}&dash[status]={$status}&dash[region]=North")->assertOk()
+            ->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.x', $status)->assertJsonCount(0, 'filters');
+        // A column the dashboard has no filter on, or no dashboard, changes nothing.
+        $this->getJson("/api/metas/{$id}/chart?dashboard={$dashboard->id}&dash[total_amount]=1")->assertOk()->assertJsonCount(count($rows), 'rows');
+        $this->getJson("/api/metas/{$id}/chart?dash[status]={$status}")->assertOk()->assertJsonCount(count($rows), 'rows');
+    }
+
     public function test_a_chart_without_table_or_sql_reads_its_query_meta(): void
     {
         $query = Meta::create(['code' => 'orders_query', 'name' => 'Orders query', 'type_id' => MetaType::where('code', 'query')->value('id'), 'query_string' => 'SELECT status, total_amount FROM proc_purchase_orders']);

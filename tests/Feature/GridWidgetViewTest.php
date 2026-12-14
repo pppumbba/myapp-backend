@@ -95,6 +95,20 @@ class GridWidgetViewTest extends TestCase
         $this->putJson("/api/metas/{$grid->id}/widget-views", ['views' => [['widget_id' => $stat->id, 'map' => [$statKey => 'nope']]]])->assertUnprocessable();
     }
 
+    public function test_a_line_form_shows_its_lines_as_widgets(): void
+    {
+        $lineForm = Meta::where('code', 'proc_order_line_form')->firstOrFail();
+        $column = MetaParam::where('main_meta_id', $lineForm->id)->where('field_path', 'quantity')->value('field_path');
+        $stat = Widget::where('code', 'stat')->firstOrFail();
+
+        $this->putJson("/api/metas/{$lineForm->id}/widget-views", ['views' => [['widget_id' => $stat->id, 'map' => [$stat->props[0]['key'] => $column]]]])
+            ->assertOk()->assertJsonPath('0.widget.code', 'stat');
+
+        // Its lines show as one widget, with no switch: a second view is refused.
+        $this->putJson("/api/metas/{$lineForm->id}/widget-views", ['views' => [['widget_id' => $stat->id, 'map' => []], ['widget_id' => $stat->id, 'map' => []]]])
+            ->assertUnprocessable()->assertJsonValidationErrors('views');
+    }
+
     public function test_removing_a_widget_takes_its_settings_and_grid_views_with_it(): void
     {
         $grid = $this->grid();

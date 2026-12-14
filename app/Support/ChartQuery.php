@@ -88,20 +88,31 @@ class ChartQuery
     /**
      * Runs the chart. from/to (YYYY-MM-DD, both days included) narrow date_field. $filterValues
      * (column => value) change its filters' values: an empty one drops that filter; columns it has
-     * no filter on are ignored.
+     * no filter on are ignored. $dashboardFilters ([column, op, value]) are a dashboard's filters:
+     * each applies when the chart's data has that column, and is skipped otherwise.
      *
      * @param  array<string, mixed>  $filterValues
+     * @param  list<array{column: string, op: string, value: string}>  $dashboardFilters
      * @return array{type: string, format: string, group_by: ?string, bucket: ?string, series: array, rows: array, truncated: bool, filters: array, kpi?: array}
      */
-    public static function run(Meta $chart, array $config, ?User $user, ?string $from = null, ?string $to = null, array $filterValues = []): array
+    public static function run(Meta $chart, array $config, ?User $user, ?string $from = null, ?string $to = null, array $filterValues = [], array $dashboardFilters = []): array
     {
         $columns = self::columns($chart, $user);
         $names = array_column($columns, 'name');
         $c = self::config($config, $names);
+        foreach ($dashboardFilters as $f) {
+            if (in_array($f['column'], $names, true)) {
+                $c['filters'][] = ['column' => $f['column'], 'op' => $f['op'], 'value' => $f['value'], 'label' => null, 'dashboard' => true];
+            }
+        }
         $kinds = array_column($columns, 'kind', 'name');
         // What the viewer sees and may change; the default stays in "value".
         $shown = [];
         foreach ($c['filters'] as $i => $f) {
+            // The dashboard's own: not the chart's, so not shown on it.
+            if ($f['dashboard'] ?? false) {
+                continue;
+            }
             $current = $f['value'];
             if (array_key_exists($f['column'], $filterValues) && ! in_array($f['op'], ['empty', 'not_empty'], true)) {
                 $given = $filterValues[$f['column']];
