@@ -29,7 +29,7 @@ class UseCustomer
         $token = $user->currentAccessToken();
         if (! $token instanceof PersonalAccessToken || ! $token->getKey()) {
             // Sanctum::actingAs in tests (a stand-in token with no row): the test has picked the customer already.
-            return app()->runningUnitTests() || $optional ? $next($request) : $this->refuse(409, 'Pick a customer.', $user);
+            return app()->runningUnitTests() || $optional ? $next($request) : $this->refuse(409, 'Pick a company.', $user);
         }
 
         $customer = $token->customer_id ? Customer::find($token->customer_id) : null;
@@ -45,8 +45,8 @@ class UseCustomer
         }
 
         return $customer || $token->customer_id
-            ? $this->refuse(403, 'You are no longer in this customer.', $user)
-            : $this->refuse(409, 'Pick a customer.', $user);
+            ? $this->refuse(403, 'You are no longer in this company.', $user)
+            : $this->refuse(409, 'Pick a company.', $user);
     }
 
     private function refuse(int $status, string $message, User $user): Response

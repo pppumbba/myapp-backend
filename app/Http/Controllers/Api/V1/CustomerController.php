@@ -36,7 +36,7 @@ class CustomerController extends Controller
     /** POST /customers/{customer}/use — work in another of the person's customers. */
     public function use(Request $request, Customer $customer): JsonResponse
     {
-        abort_unless($request->user()->isIn($customer), 403, 'You are not in this customer.');
+        abort_unless($request->user()->isIn($customer), 403, 'You are not in this company.');
         CustomerSchema::run($customer, fn () => SessionValues::refresh($request->user()));
 
         return $this->opened($request, $customer);
@@ -53,7 +53,7 @@ class CustomerController extends Controller
     {
         $user = $request->user();
         abort_unless($user->isIn($customer), 404);
-        abort_unless(CustomerSchema::run($customer, fn () => $user->isAdmin()), 403, "Only the customer's admins can do this.");
+        abort_unless(CustomerSchema::run($customer, fn () => $user->isAdmin()), 403, "Only the company's admins can do this.");
         $data = $request->validate(['name' => ['required', 'string', 'max:120']]);
 
         $customer->update(['name' => trim($data['name'])]);
@@ -73,7 +73,7 @@ class CustomerController extends Controller
     /** DELETE /customer/members/{user} — an admin takes someone out of the current customer. */
     public function removeMember(Request $request, User $user): JsonResponse
     {
-        abort_unless($request->user()->isAdmin(), 403, "Only the customer's admins can do this.");
+        abort_unless($request->user()->isAdmin(), 403, "Only the company's admins can do this.");
         $customer = CustomerSchema::current();
         abort_unless($user->isIn($customer), 404);
         Customers::remove($customer, $user);

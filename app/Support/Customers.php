@@ -212,7 +212,7 @@ class Customers
     public static function remove(Customer $customer, User $user): void
     {
         if (self::isLastAdmin($customer, $user)) {
-            throw ValidationException::withMessages(['customer' => __('You are the last admin of this customer.')])->status(422);
+            throw ValidationException::withMessages(['customer' => __('You are the last admin of this company.')])->status(422);
         }
         CustomerSchema::run($customer, function () use ($user) {
             $user->roles()->detach();

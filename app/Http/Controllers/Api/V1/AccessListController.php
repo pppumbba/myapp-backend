@@ -111,7 +111,7 @@ class AccessListController extends Controller
     public function user(Request $request, User $user): JsonResponse
     {
         Access::requireAdmin($request->user());
-        abort_unless(User::inCurrentCustomer()->whereKey($user->id)->exists(), 404, __('That person is not in this customer.'));
+        abort_unless(User::inCurrentCustomer()->whereKey($user->id)->exists(), 404, __('That person is not in this company.'));
 
         $roles = $user->roles()->orderBy('name')->get(['roles.id', 'roles.code', 'roles.name']);
         $roleIds = $roles->pluck('id')->all();

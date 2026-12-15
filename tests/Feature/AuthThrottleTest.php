@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Support\SignUpLinks;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -43,6 +44,7 @@ class AuthThrottleTest extends TestCase
             $this->postJson('/api/register', [
                 'name' => "User $i",
                 'email' => "user$i@example.com",
+                'email_proof' => SignUpLinks::proofFor("user$i@example.com"),
                 'password' => 'Secret-pass-123',
                 'password_confirmation' => 'Secret-pass-123',
             ])->assertCreated();
@@ -51,6 +53,7 @@ class AuthThrottleTest extends TestCase
         $this->postJson('/api/register', [
             'name' => 'One more',
             'email' => 'more@example.com',
+            'email_proof' => SignUpLinks::proofFor('more@example.com'),
             'password' => 'Secret-pass-123',
             'password_confirmation' => 'Secret-pass-123',
         ])->assertTooManyRequests();

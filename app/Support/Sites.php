@@ -559,7 +559,7 @@ class Sites
     public static function claimDomains(array $hosts): void
     {
         $customer = CustomerSchema::current();
-        abort_if(CustomerDomain::whereIn('domain', $hosts)->where('customer_id', '!=', $customer->id)->exists(), 422, __('This domain is used by another customer.'));
+        abort_if(CustomerDomain::whereIn('domain', $hosts)->where('customer_id', '!=', $customer->id)->exists(), 422, __('This domain is used by another company.'));
         foreach ($hosts as $host) {
             CustomerDomain::firstOrCreate(['domain' => $host], ['customer_id' => $customer->id]);
         }

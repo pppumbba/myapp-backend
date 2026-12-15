@@ -59,7 +59,7 @@ class CustomerInviteController extends Controller
 
     private function requireAdmin(Request $request): void
     {
-        abort_unless($request->user()->isAdmin(), 403, "Only the customer's admins can do this.");
+        abort_unless($request->user()->isAdmin(), 403, "Only the company's admins can do this.");
     }
 
     /** @return array<string, mixed> */

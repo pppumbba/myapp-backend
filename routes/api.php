@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\V1\DocumentController;
 use App\Http\Controllers\Api\V1\ExcelImportController;
 use App\Http\Controllers\Api\V1\ExcelStructureController;
 use App\Http\Controllers\Api\V1\GoogleAuthController;
+use App\Http\Controllers\Api\V1\GridWidgetViewController;
 use App\Http\Controllers\Api\V1\LanguageController;
 use App\Http\Controllers\Api\V1\Market\BidController;
 use App\Http\Controllers\Api\V1\Market\CategoryController;
@@ -47,7 +48,6 @@ use App\Http\Controllers\Api\V1\MobileController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\NotificationRuleController;
 use App\Http\Controllers\Api\V1\PageController;
-use App\Http\Controllers\Api\V1\GridWidgetViewController;
 use App\Http\Controllers\Api\V1\PatchController;
 use App\Http\Controllers\Api\V1\PermissionController;
 use App\Http\Controllers\Api\V1\PlatformController;
@@ -75,9 +75,13 @@ use App\Http\Controllers\Api\V1\WorkflowController;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
+// Signing up: a link emailed to the address opens the rest of sign-up (AuthController, SignUpLinks).
+Route::post('/register/link', [AuthController::class, 'signUpLink'])->middleware(['multi', 'throttle:register']);
 Route::post('/register', [AuthController::class, 'register'])->middleware(['multi', 'throttle:register']);
 // The link in a set-password email: sets the password and signs in.
 Route::post('/set-password', [AuthController::class, 'setPassword'])->middleware('throttle:login');
+// Forgot password: emails a link to that same page.
+Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:login');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 Route::get('/auth/providers', [GoogleAuthController::class, 'providers']);
 Route::post('/auth/google/exchange', [GoogleAuthController::class, 'exchange'])->middleware('throttle:login');

@@ -18,7 +18,7 @@ class UseCustomerTest extends TestCase
 
         $this->withToken($token)->getJson('/api/metas')
             ->assertStatus(409)
-            ->assertJsonPath('message', 'Pick a customer.')
+            ->assertJsonPath('message', 'Pick a company.')
             ->assertJsonPath('customers.0.code', 'test')
             ->assertJsonPath('customers.0.is_admin', false);
     }
@@ -30,7 +30,7 @@ class UseCustomerTest extends TestCase
 
         $this->withToken($token)->getJson('/api/metas')
             ->assertForbidden()
-            ->assertJsonPath('message', 'You are no longer in this customer.')
+            ->assertJsonPath('message', 'You are no longer in this company.')
             ->assertJsonPath('customers', []);
     }
 

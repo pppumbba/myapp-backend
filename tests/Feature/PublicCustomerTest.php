@@ -65,7 +65,7 @@ class PublicCustomerTest extends TestCase
         $other = Customer::create(['code' => 'other', 'name' => 'Other', 'schema_name' => 'cust_other']);
         CustomerDomain::create(['domain' => 'shop.example.com', 'customer_id' => $other->id]);
 
-        $this->expectExceptionMessage('This domain is used by another customer.');
+        $this->expectExceptionMessage('This domain is used by another company.');
         Sites::claimDomains(['shop.example.com']);
     }
 

@@ -39,7 +39,7 @@ class UserController extends Controller
             'role_ids.*' => ['integer', 'exists:roles,id'],
         ]);
         $customer = CustomerSchema::current() ?? Customers::only();
-        abort_unless($customer, 409, __('Pick a customer.'));
+        abort_unless($customer, 409, __('Pick a company.'));
         $email = Str::lower(trim($data['email']));
 
         $user = User::where('email', $email)->first();

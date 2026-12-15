@@ -8,6 +8,7 @@ use App\Models\PersonalAccessToken;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\CustomerSchema;
+use App\Support\SignUpLinks;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
@@ -22,7 +23,7 @@ class CustomerSignInTest extends TestCase
     {
         User::query()->delete();
 
-        $res = $this->postJson('/api/register', ['name' => 'First', 'email' => 'first@example.com', 'password' => 'secret-pass-123', 'password_confirmation' => 'secret-pass-123'])
+        $res = $this->postJson('/api/register', ['name' => 'First', 'email' => 'first@example.com', 'email_proof' => SignUpLinks::proofFor('first@example.com'), 'password' => 'secret-pass-123', 'password_confirmation' => 'secret-pass-123'])
             ->assertCreated()
             ->assertJsonPath('customers', []);
 
@@ -70,7 +71,7 @@ class CustomerSignInTest extends TestCase
         $this->link($admin, $this->testCustomer);
         Sanctum::actingAs($admin);
 
-        $this->deleteJson("/api/me/customers/{$this->testCustomer->id}")->assertStatus(422)->assertJsonPath('message', 'You are the last admin of this customer.');
+        $this->deleteJson("/api/me/customers/{$this->testCustomer->id}")->assertStatus(422)->assertJsonPath('message', 'You are the last admin of this company.');
         $this->assertTrue($admin->isIn($this->testCustomer));
     }
 
