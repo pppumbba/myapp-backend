@@ -143,11 +143,30 @@ CREATE TABLE "customer_invites" (
     "updated_at" timestamp(0) without time zone
 )
 -- @@
+CREATE TABLE "api_webhooks" (
+    "id" bigserial,
+    "customer_id" bigint NOT NULL,
+    "token_id" bigint NOT NULL,
+    "url" character varying(2048) NOT NULL,
+    "secret" text NOT NULL,
+    "events" json NOT NULL,
+    "meta_ids" json NOT NULL,
+    "is_active" boolean NOT NULL DEFAULT true,
+    "failure_count" integer NOT NULL DEFAULT 0,
+    "last_delivered_at" timestamp(0) without time zone,
+    "last_failed_at" timestamp(0) without time zone,
+    "last_error" character varying(500),
+    "created_at" timestamp(0) without time zone,
+    "updated_at" timestamp(0) without time zone
+)
+-- @@
 CREATE TABLE "customer_domains" (
     "id" bigserial,
     "domain" character varying(255) NOT NULL,
     "customer_id" bigint NOT NULL
 )
+-- @@
+ALTER TABLE "api_webhooks" ADD CONSTRAINT "api_webhooks_pkey" PRIMARY KEY (id)
 -- @@
 ALTER TABLE "cache" ADD CONSTRAINT "cache_pkey" PRIMARY KEY (key)
 -- @@
@@ -203,6 +222,8 @@ CREATE INDEX cache_expiration_index ON cache USING btree (expiration)
 -- @@
 CREATE INDEX cache_locks_expiration_index ON cache_locks USING btree (expiration)
 -- @@
+CREATE INDEX api_webhooks_customer_id_index ON api_webhooks USING btree (customer_id)
+-- @@
 CREATE INDEX customer_domains_customer_id_index ON customer_domains USING btree (customer_id)
 -- @@
 CREATE INDEX customer_invites_customer_id_index ON customer_invites USING btree (customer_id)
@@ -225,6 +246,8 @@ CREATE INDEX sessions_user_id_index ON sessions USING btree (user_id)
 -- @@
 CREATE INDEX sessions_last_activity_index ON sessions USING btree (last_activity)
 -- @@
+ALTER TABLE "api_webhooks" ADD CONSTRAINT "api_webhooks_token_id_foreign" FOREIGN KEY (token_id) REFERENCES personal_access_tokens(id) ON DELETE CASCADE
+-- @@
 ALTER TABLE "social_accounts" ADD CONSTRAINT "social_accounts_user_id_foreign" FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 -- @@
 INSERT INTO "migrations" ("migration", "batch") VALUES ('2026_12_04_000000_create_customers_table', 1)
@@ -234,3 +257,5 @@ INSERT INTO "migrations" ("migration", "batch") VALUES ('2026_12_04_000001_creat
 INSERT INTO "migrations" ("migration", "batch") VALUES ('2026_12_04_000002_add_avatar_to_users_table', 1)
 -- @@
 INSERT INTO "migrations" ("migration", "batch") VALUES ('2026_12_04_000003_add_avatar_to_customer_users_views', 1)
+-- @@
+INSERT INTO "migrations" ("migration", "batch") VALUES ('2026_12_15_000000_create_api_webhooks_table', 1)

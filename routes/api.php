@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AccessController;
 use App\Http\Controllers\Api\V1\AccessListController;
+use App\Http\Controllers\Api\V1\ApiClientController;
 use App\Http\Controllers\Api\V1\AppImageController;
 use App\Http\Controllers\Api\V1\AssistantController;
 use App\Http\Controllers\Api\V1\AuthController;
@@ -16,6 +17,10 @@ use App\Http\Controllers\Api\V1\DocumentController;
 use App\Http\Controllers\Api\V1\ExcelImportController;
 use App\Http\Controllers\Api\V1\ExcelStructureController;
 use App\Http\Controllers\Api\V1\GoogleAuthController;
+use App\Http\Controllers\Api\V1\GridWidgetViewController;
+use App\Http\Controllers\Api\V1\Integration\RecordController as IntegrationRecordController;
+use App\Http\Controllers\Api\V1\Integration\ResourceController as IntegrationResourceController;
+use App\Http\Controllers\Api\V1\Integration\WebhookController as IntegrationWebhookController;
 use App\Http\Controllers\Api\V1\LanguageController;
 use App\Http\Controllers\Api\V1\Market\BidController;
 use App\Http\Controllers\Api\V1\Market\CategoryController;
@@ -47,7 +52,6 @@ use App\Http\Controllers\Api\V1\MobileController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\NotificationRuleController;
 use App\Http\Controllers\Api\V1\PageController;
-use App\Http\Controllers\Api\V1\GridWidgetViewController;
 use App\Http\Controllers\Api\V1\PatchController;
 use App\Http\Controllers\Api\V1\PermissionController;
 use App\Http\Controllers\Api\V1\PlatformController;
@@ -436,6 +440,32 @@ Route::middleware(['auth:sanctum', 'customer'])->group(function () {
     Route::post('/schedules/{schedule}/forms', [ScheduleController::class, 'addForm']);
     Route::delete('/meta-schedules/{metaSchedule}', [ScheduleController::class, 'removeForm']);
     Route::post('/schedules/{schedule}/run', [ScheduleController::class, 'run']);
+
+    // Administrators' API keys for other apps, and their webhooks (ApiClientController).
+    Route::get('/api-clients', [ApiClientController::class, 'index']);
+    Route::post('/api-clients', [ApiClientController::class, 'store'])->middleware('throttle:30,1');
+    Route::put('/api-clients/{client}', [ApiClientController::class, 'update'])->whereNumber('client');
+    Route::delete('/api-clients/{client}', [ApiClientController::class, 'destroy'])->whereNumber('client');
+});
+
+/*
+ * The integration API for other apps: API keys only (api.client), each inside the customer it was
+ * made in, limited per key (throttle:api-client) and to the resources its scopes name (ApiClients).
+ */
+Route::prefix('v1')->name('v1.')->middleware(['auth:sanctum', 'api.client', 'customer', 'throttle:api-client'])->group(function () {
+    Route::get('/openapi.json', [IntegrationResourceController::class, 'openApi'])->name('openapi');
+    Route::get('/resources', [IntegrationResourceController::class, 'index'])->name('resources.index');
+    Route::get('/resources/{resource}', [IntegrationResourceController::class, 'show'])->name('resources.show');
+    Route::get('/resources/{resource}/records', [IntegrationRecordController::class, 'index'])->name('records.index');
+    Route::post('/resources/{resource}/records', [IntegrationRecordController::class, 'store'])->name('records.store');
+    Route::get('/resources/{resource}/records/{id}', [IntegrationRecordController::class, 'show'])->where('id', '[A-Za-z0-9_.:-]+')->name('records.show');
+    Route::match(['put', 'patch'], '/resources/{resource}/records/{id}', [IntegrationRecordController::class, 'update'])->where('id', '[A-Za-z0-9_.:-]+')->name('records.update');
+    Route::delete('/resources/{resource}/records/{id}', [IntegrationRecordController::class, 'destroy'])->where('id', '[A-Za-z0-9_.:-]+')->name('records.destroy');
+    Route::get('/webhooks', [IntegrationWebhookController::class, 'index'])->name('webhooks.index');
+    Route::post('/webhooks', [IntegrationWebhookController::class, 'store'])->name('webhooks.store');
+    Route::patch('/webhooks/{webhook}', [IntegrationWebhookController::class, 'update'])->whereNumber('webhook')->name('webhooks.update');
+    Route::delete('/webhooks/{webhook}', [IntegrationWebhookController::class, 'destroy'])->whereNumber('webhook')->name('webhooks.destroy');
+    Route::post('/webhooks/{webhook}/ping', [IntegrationWebhookController::class, 'ping'])->whereNumber('webhook')->name('webhooks.ping');
 });
 
 /*

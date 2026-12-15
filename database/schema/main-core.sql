@@ -193,6 +193,29 @@ CREATE TABLE `customer_domains` (
   KEY `customer_domains_customer_id_index` (`customer_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
+CREATE TABLE `api_webhooks` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `customer_id` bigint unsigned NOT NULL,
+  `token_id` bigint unsigned NOT NULL,
+  `url` varchar(2048) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `secret` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `events` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `meta_ids` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `failure_count` int unsigned NOT NULL DEFAULT '0',
+  `last_delivered_at` timestamp NULL DEFAULT NULL,
+  `last_failed_at` timestamp NULL DEFAULT NULL,
+  `last_error` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `api_webhooks_customer_id_index` (`customer_id`),
+  KEY `api_webhooks_token_id_foreign` (`token_id`),
+  CONSTRAINT `api_webhooks_token_id_foreign` FOREIGN KEY (`token_id`) REFERENCES `personal_access_tokens` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `api_webhooks_chk_1` CHECK (json_valid(`events`)),
+  CONSTRAINT `api_webhooks_chk_2` CHECK (json_valid(`meta_ids`))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000000_create_customers_table', 1)
 -- @@
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000001_create_customer_members_tables', 1)
@@ -200,5 +223,7 @@ INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000001_creat
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000002_add_avatar_to_users_table', 1)
 -- @@
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_04_000003_add_avatar_to_customer_users_views', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_15_000000_create_api_webhooks_table', 1)
 -- @@
 SET FOREIGN_KEY_CHECKS = 1
