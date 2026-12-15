@@ -16,6 +16,7 @@ use App\Support\Notifier;
 use App\Support\Realtime;
 use App\Support\RoleLog;
 use App\Support\Translations;
+use App\Support\Webhooks;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -213,6 +214,7 @@ class WorkflowController extends Controller
 
         $this->notifyNext($request, $meta, $transition, $id, $data['source_id'] ?? null);
         Notifier::statusChanged($meta, $table, $id, $transition->next_status_id, $request->user());
+        Webhooks::recordChanged($table, 'status_changed', $id, statusId: $transition->next_status_id);
 
         return response()->json($this->state($request, $meta, $this->row($table, $id), $id));
     }

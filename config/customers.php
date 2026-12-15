@@ -38,7 +38,7 @@ return [
     'main_tables' => [
         'users', 'social_accounts', 'password_reset_tokens', 'personal_access_tokens', 'sessions',
         'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs', 'migrations',
-        'customers', 'customer_users', 'customer_invites', 'customer_domains',
+        'customers', 'customer_users', 'customer_invites', 'customer_domains', 'api_webhooks',
     ],
 
     /*
