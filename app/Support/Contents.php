@@ -121,7 +121,7 @@ class Contents
      *
      * @return array<int, list<array{id: int, description: ?string}>> by param id
      */
-    public static function validated(Meta $meta, string $table, array $input, ?User $user, ?int $recordId): array
+    public static function validated(Meta $meta, string $table, array $input, ?User $user, ?int $recordId, ?int $copyOf = null): array
     {
         $out = [];
         $errors = [];
@@ -163,7 +163,7 @@ class Contents
                     // Someone's new upload is theirs alone until a save attaches it…
                     ->where(fn ($q) => $q->where('created_by', $user?->id)->whereNotExists(fn ($q) => $q->from('content_map')->whereColumn('content_map.content_id', 'contents.id')))
                     // …and a file already on this record may stay on it.
-                    ->orWhereIn('id', $recordId === null ? [] : self::mapped($table, $param->field_path, [$recordId])->pluck('content_id')))
+                    ->orWhereIn('id', self::mapped($table, $param->field_path, array_values(array_filter([$recordId, $copyOf])))->pluck('content_id')))
                 ->pluck('id')->all() : [];
             if (array_diff($ids, $allowed)) {
                 $errors[$param->field_path] = __(':field has a file that is not yours to attach.', ['field' => $param->label()]);

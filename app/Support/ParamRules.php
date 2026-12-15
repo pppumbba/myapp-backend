@@ -21,13 +21,14 @@ class ParamRules
     /**
      * Lines use a prefix like "lines.*."; unique isn't checked there, since each line would
      * need its own exception. $id is the record being changed: it keeps its own unique
-     * values, and every rule becomes "sometimes".
+     * values, and every rule becomes "sometimes". $unique false leaves out the per-field
+     * unique checks: a form with Remove duplicates treats its is_unique fields as one key.
      *
      * @param  Collection<int, MetaParam>  $params
      * @param  list<string>  $skip
      * @return array<string, list<mixed>>
      */
-    public static function for(Collection $params, string $table, string $key, ?int $id = null, string $prefix = '', array $skip = []): array
+    public static function for(Collection $params, string $table, string $key, ?int $id = null, string $prefix = '', array $skip = [], bool $unique = true): array
     {
         $rules = [];
 
@@ -84,7 +85,7 @@ class ParamRules
                 );
             }
 
-            if ($param->is_unique && $prefix === '') {
+            if ($unique && $param->is_unique && $prefix === '') {
                 $rule[] = Rule::unique($table, $column)->ignore($id, $key);
             }
 

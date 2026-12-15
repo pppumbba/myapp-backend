@@ -33,6 +33,7 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -55,6 +56,12 @@ use Throwable;
  */
 class MetaDataController extends Controller
 {
+    /**
+     * While a record is saved under a changed id (a form whose id is typed by hand): the record
+     * it was opened as. That one stays as it was; its files may be attached to the new one.
+     */
+    private ?int $copyOf = null;
+
     /** Field types a default value never fills: their values are files, lines or drawn. */
     private const NO_DEFAULT_TYPES = ['detail', 'subgrid', 'signature', 'document', 'singlefile', 'multifile'];
 
@@ -662,16 +669,45 @@ class MetaDataController extends Controller
         $source = $this->source($meta, true);
         $all = $this->details($meta);
         $details = $this->applicable($all, $request);
+        $typedId = $this->typedId($request, $source);
+        $merges = $this->removesDuplicates($meta);
+        // Remove duplicates: a record matching every unique field wins, even over a typed id,
+        // which then doesn't apply (the matched record keeps its own id).
+        if ($merges) {
+            $values = $this->withDefaults($request->all(), $source, $details, $request->user(), true);
+            $found = $this->duplicateOf($request, $source, $details, $values, $this->copyOf);
+            if ($found === null && $this->copyOf !== null && $this->duplicateOf($request, $source, $details, $values) === $this->copyOf) {
+                throw ValidationException::withMessages([
+                    $this->uniqueParams($source)->first()->field_path => __('These values are the original record\'s: change one to save it under a new id.'),
+                ]);
+            }
+            if ($found !== null) {
+                if ($typedId !== null) {
+                    $request->replace(Arr::except($request->all(), [$source['key']]));
+                }
+
+                return $this->savedOver($this->update($request, $meta, (string) $found));
+            }
+        }
+        // An id typed by hand: that record when there is one, else a new record with that id.
+        if ($typedId !== null && DB::table($source['table'])->where($source['key'], $typedId)->exists()) {
+            return $this->savedOver($this->update($request, $meta, (string) $typedId));
+        }
         $request->merge($this->withDefaults($request->all(), $source, $details, $request->user(), true));
-        [$data, $lines] = $this->validated($request, $source, $details);
+        [$data, $lines] = $this->validated($request, $source, $details, null, ! $merges);
         [$data, $lines] = Formula::apply($source['params'], $source['columns'], $all, $data, $lines);
-        $files = Contents::validated($meta, $source['table'], $request->all(), $request->user(), null);
+        $files = Contents::validated($meta, $source['table'], $request->all(), $request->user(), null, $this->copyOf);
         $data += $this->timestamps($source['table'], true);
 
         // The forms of its process flow save in the same transaction: one refusing undoes all.
-        [$id, $ran] = RecordLog::saving(fn () => $this->write(fn () => DB::transaction(function () use ($source, $details, $all, $data, $lines, $files, $meta, $request) {
+        [$id, $ran] = RecordLog::saving(fn () => $this->write(fn () => DB::transaction(function () use ($source, $details, $all, $data, $lines, $files, $meta, $request, $typedId) {
             $data = Autonumber::fill($source['table'], $source['params'], $data);
-            $id = DB::table($source['table'])->insertGetId($data);
+            if ($typedId !== null) {
+                DB::table($source['table'])->insert([$source['key'] => $typedId] + $data);
+                $id = $typedId;
+            } else {
+                $id = DB::table($source['table'])->insertGetId($data);
+            }
             $this->saveLines($source, $details, $lines, $id);
             Contents::sync($meta, $source['table'], (int) $id, $files);
             if (RecordLog::enabled($meta)) {
@@ -767,13 +803,31 @@ class MetaDataController extends Controller
         $source = $this->source($meta, true);
         abort_unless($this->withoutHidden(DB::table($source['table'])->where($source['key'], $id), $source, $request)->exists(), 404, 'Record not found.');
 
+        // A changed id typed by hand saves under that id, as a new record would (that record,
+        // or a new one with it); this record stays as it was.
+        $typedId = $this->typedId($request, $source);
+        if ($typedId !== null && $typedId !== $id && $this->copyOf === null) {
+            $this->copyOf = $id;
+            try {
+                return $this->store($request, $meta);
+            } finally {
+                $this->copyOf = null;
+            }
+        }
+
         $before = DB::table($source['table'])->where($source['key'], $id)->first();
         $all = $this->details($meta);
         $details = $this->applicable($all, $request, $before);
         $request->merge($this->withDefaults($request->all(), $source, $details, $request->user(), false));
-        [$data, $lines] = $this->validated($request, $source, $details, $id);
+        $merges = $this->removesDuplicates($meta);
+        if ($merges && $this->duplicateOf($request, $source, $details, [...(array) $before, ...$request->all()], $id) !== null) {
+            throw ValidationException::withMessages([
+                $this->uniqueParams($source)->first()->field_path => __('Another record already has these values.'),
+            ]);
+        }
+        [$data, $lines] = $this->validated($request, $source, $details, $id, ! $merges);
         [$data, $lines] = Formula::apply($source['params'], $source['columns'], $all, $data, $lines, $before, $id);
-        $files = Contents::validated($meta, $source['table'], $request->all(), $request->user(), $id);
+        $files = Contents::validated($meta, $source['table'], $request->all(), $request->user(), $id, $this->copyOf);
         $data += $this->timestamps($source['table'], false);
 
         $logged = RecordLog::enabled($meta) ? $this->tree($source, $all, $id) : null;
@@ -828,6 +882,94 @@ class MetaDataController extends Controller
         Notifier::recordChanged($source['table'], 'deleted', $id, $request->user(), $before);
 
         return response()->json(null, 204);
+    }
+
+    /**
+     * The id typed by hand into a form whose primary key param is shown (is_show), as sent;
+     * null when the form doesn't show it or it was left empty (the database numbers the record).
+     * Ids are whole numbers, as everywhere else in forms.
+     */
+    private function typedId(Request $request, array $source): ?int
+    {
+        $key = $source['params']->first(fn (MetaParam $p) => $p->is_primary && $p->is_show)?->field_path;
+        if (! $source['table'] || $key === null || $key !== $source['key']) {
+            return null;
+        }
+        $value = $request->input($key);
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
+            throw ValidationException::withMessages([$key => __('The id must be a whole number above 0.')]);
+        }
+
+        return (int) $value;
+    }
+
+    /** A new record that went into one already there: update()'s answer, marked _existing (200, not 201). */
+    private function savedOver(JsonResponse $response): JsonResponse
+    {
+        $row = $response->getData();
+        $row->_existing = true;
+
+        return response()->json($row);
+    }
+
+    /** Whether the form's Remove duplicates is on (meta_forms.remove_duplicates). */
+    private function removesDuplicates(Meta $meta): bool
+    {
+        return (bool) ($meta->json_config['remove_duplicates'] ?? false);
+    }
+
+    /**
+     * The form's is_unique fields that are columns of its table: together they are the key that
+     * Remove duplicates matches records on.
+     *
+     * @return Collection<int, MetaParam>
+     */
+    private function uniqueParams(array $source): Collection
+    {
+        return $source['params']
+            ->filter(fn (MetaParam $p) => $p->is_unique && ! $p->is_primary && in_array($p->field_path, $source['columns'], true))
+            ->values();
+    }
+
+    /**
+     * The id of a record this user can see whose is_unique fields all hold these values, other
+     * than $except; null when there is none. Empty values match empty ones (NULL = NULL), except
+     * an empty autonumber: it gets a new number, so it is never a duplicate. All empty: no match.
+     *
+     * @param  array<string, mixed>  $values
+     */
+    private function duplicateOf(Request $request, array $source, array $details, array $values, ?int $except = null): ?int
+    {
+        $params = $this->uniqueParams($source);
+        if (! $source['table'] || $params->isEmpty()) {
+            return null;
+        }
+        $query = DB::table($source['table']);
+        $filled = false;
+        foreach ($params as $param) {
+            $value = $values[$param->field_path] ?? null;
+            if ($value === null || $value === '') {
+                if (Autonumber::config($param) !== null) {
+                    return null;
+                }
+                $query->whereNull($param->field_path);
+            } else {
+                $query->where($param->field_path, is_bool($value) ? (int) $value : $value);
+                $filled = true;
+            }
+        }
+        if (! $filled) {
+            return null;
+        }
+        if ($except !== null) {
+            $query->where($source['key'], '!=', $except);
+        }
+        $id = $this->withoutHidden($query, $source, $request)->value($source['key']);
+
+        return $id === null ? null : (int) $id;
     }
 
     /**
@@ -1173,9 +1315,9 @@ class MetaDataController extends Controller
         return $values;
     }
 
-    private function validated(Request $request, array $source, array $details, ?int $id = null): array
+    private function validated(Request $request, array $source, array $details, ?int $id = null, bool $unique = true): array
     {
-        $rules = ParamRules::for($source['params'], $source['table'], $source['key'], $id) + $this->lineRules($details, $request->all());
+        $rules = ParamRules::for($source['params'], $source['table'], $source['key'], $id, unique: $unique) + $this->lineRules($details, $request->all());
 
         $valid = $request->validate($rules);
 

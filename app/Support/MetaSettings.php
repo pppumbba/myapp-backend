@@ -38,7 +38,7 @@ class MetaSettings
         'pagination', 'page_size', 'page_sizes', 'height', 'width',
     ];
 
-    public const FORM_KEYS = ['layout', 'save_and_add', 'process_main_at', 'print_meta_id'];
+    public const FORM_KEYS = ['layout', 'save_and_add', 'remove_duplicates', 'process_main_at', 'print_meta_id'];
 
     public const APP_KEYS = ['menu_side', 'mobile', 'show_icon', 'show_cover', 'show_background'];
 
@@ -508,7 +508,7 @@ class MetaSettings
             $value = $config[$key] ?? null;
             $out[$key] = match ($key) {
                 'layout' => self::text($value, 16),
-                'save_and_add' => is_bool($value) ? $value : null,
+                'save_and_add', 'remove_duplicates' => is_bool($value) ? $value : null,
                 'process_main_at' => is_array($value) && $value !== [] ? json_encode($value) : null,
                 'print_meta_id' => self::metaId($value),
             };
