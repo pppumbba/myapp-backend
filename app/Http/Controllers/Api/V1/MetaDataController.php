@@ -723,7 +723,7 @@ class MetaDataController extends Controller
             } else {
                 $id = DB::table($source['table'])->insertGetId($data);
             }
-            $this->saveLines($source, $details, $lines, $id);
+            $this->saveLines($source, $details, $lines, $id, $request->user());
             Contents::sync($meta, $source['table'], (int) $id, $files);
             if (RecordLog::enabled($meta)) {
                 RecordLog::write($meta, $source['table'], (int) $id, 'created', null, $this->tree($source, $all, (int) $id), $all, $request->user());
@@ -852,7 +852,7 @@ class MetaDataController extends Controller
         RecordLog::saving(fn () => $this->write(fn () => DB::transaction(function () use ($source, $details, $all, $data, $lines, $files, $id, $meta, $logged, $request, $before) {
             $data = Autonumber::fillMissing($source['table'], $source['params'], $data, $before);
             DB::table($source['table'])->where($source['key'], $id)->update($data);
-            $this->saveLines($source, $details, $lines, $id);
+            $this->saveLines($source, $details, $lines, $id, $request->user());
             Contents::sync($meta, $source['table'], $id, $files);
             if ($logged !== null) {
                 RecordLog::write($meta, $source['table'], $id, 'updated', $logged, $this->tree($source, $all, $id), $all, $request->user());
@@ -1058,6 +1058,8 @@ class MetaDataController extends Controller
 
                 return [
                     'field' => $param->field_path,
+                    // The line form: its process flow runs for each new line.
+                    'meta' => $child,
                     'one' => ($param->json_config['one'] ?? false) === true,
                     'criteria' => is_string($param->json_config['criteria'] ?? null) ? $param->json_config['criteria'] : null,
                     'source' => $source,
@@ -1166,7 +1168,7 @@ class MetaDataController extends Controller
      * Updates lines that kept their id, adds new ones, removes the rest (with their own
      * lines), then fills totals. A line's own lines are saved under it the same way.
      */
-    private function saveLines(array $source, array $details, array $lines, int $id): void
+    private function saveLines(array $source, array $details, array $lines, int $id, ?User $user): void
     {
         foreach ($details as $detail) {
             if (! array_key_exists($detail['field'], $lines)) {
@@ -1189,10 +1191,13 @@ class MetaDataController extends Controller
                 if ($lineId && in_array($lineId, $existing, true)) {
                     DB::table($s['table'])->where($s['key'], $lineId)->update($line + $this->timestamps($s['table'], false));
                     $kept[] = $lineId;
+                    $this->saveLines($s, $detail['details'], $subLines, $lineId, $user);
                 } else {
                     $lineId = (int) DB::table($s['table'])->insertGetId($line + $this->timestamps($s['table'], true));
+                    $this->saveLines($s, $detail['details'], $subLines, $lineId, $user);
+                    // A new line runs its line form's process flow, as saving that form would, in the same transaction.
+                    ProcessFlow::run($detail['meta'], DB::table($s['table'])->where($s['key'], $lineId)->first(), $user);
                 }
-                $this->saveLines($s, $detail['details'], $subLines, $lineId);
             }
 
             $this->deleteLines($detail, array_values(array_diff($existing, $kept)));

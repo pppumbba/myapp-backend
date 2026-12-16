@@ -31,13 +31,15 @@ class Sms
         $counts['expired'] = DB::table('sms_messages')->where('status', 'queued')->whereNotNull('send_before')->whereRaw('send_before < '.DbClock::sql())
             ->update(['status' => 'expired', 'updated_at' => now()]);
 
-        $via = Integrations::active('sms');
+        // Each number through its operator's own connection when it has one (Integrations::smsFor).
+        $active = Integrations::allActive('sms');
         $ids = DB::table('sms_messages')->where('status', 'queued')->orderBy('id')->limit(max(1, (int) config('sms.batch')))->pluck('id');
         foreach ($ids as $id) {
             if (DB::table('sms_messages')->where('id', $id)->where('status', 'queued')->update(['status' => 'sending', 'updated_at' => now()]) === 0) {
                 continue;
             }
             $message = DB::table('sms_messages')->find($id);
+            $via = Integrations::smsFor($message->to_number, $active);
             $driver = $via ? $via->provider.'#'.$via->id : (string) config('sms.driver');
             try {
                 $providerId = self::send($message->to_number, $message->body, $via);

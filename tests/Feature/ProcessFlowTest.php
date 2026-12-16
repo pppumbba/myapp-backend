@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Meta;
 use App\Models\MetaParam;
+use App\Models\MetaType;
 use App\Models\User;
 use Database\Seeders\ProcurementDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -209,6 +210,57 @@ class ProcessFlowTest extends TestCase
         $this->request('Desks', ['item_id' => $item->id])->assertCreated()->assertJsonPath('_processes.0.id', $item->id);
         $this->assertSame($count, DB::table('proc_items')->count());
         $this->assertSame('Renamed by the flow', DB::table('proc_items')->where('id', $item->id)->value('name'));
+    }
+
+    /**
+     * Like a receipt's lines making stock keys: each new order line adds an item, then a form
+     * over the lines table with its id typed by hand writes the item's id back onto the line.
+     */
+    public function test_new_lines_run_their_line_forms_process_flow(): void
+    {
+        $lineForm = Meta::where('code', 'proc_order_line_form')->value('id');
+        $backForm = Meta::create(['code' => 'proc_line_back_form', 'name' => 'Line write-back', 'type_id' => MetaType::where('code', 'form')->value('id'), 'table_name' => 'proc_purchase_order_lines', 'is_active' => true]);
+        MetaParam::create(['main_meta_id' => $backForm->id, 'field_path' => 'id', 'param_name' => 'id', 'label_name' => 'ID', 'data_type' => 'integer', 'is_primary' => true, 'is_show' => true, 'order_number' => 1]);
+        MetaParam::create(['main_meta_id' => $backForm->id, 'field_path' => 'delivered_quantity', 'param_name' => 'delivered_quantity', 'label_name' => 'Item made', 'data_type' => 'integer', 'is_show' => true, 'order_number' => 2]);
+        $this->putJson("/api/metas/{$lineForm}/process-flow", [
+            'steps' => [
+                ['key' => 'item', 'process_id' => $this->itemForm, 'behaviours' => [
+                    ['source_path' => 'description', 'target_path' => 'code'],
+                    ['source_path' => 'description', 'target_path' => 'name'],
+                    ['source_path' => 'unit_price', 'target_path' => 'unit_price'],
+                ]],
+                ['key' => 'back', 'process_id' => $backForm->id, 'behaviours' => [
+                    ['source_path' => 'main.id', 'target_path' => 'id'],
+                    ['source_path' => 'step:item.id', 'target_path' => 'delivered_quantity'],
+                ]],
+            ],
+            'transitions' => [
+                ['source' => null, 'target' => 'item', 'criteria' => []],
+                ['source' => 'item', 'target' => 'back', 'criteria' => []],
+            ],
+        ])->assertOk();
+
+        $item = DB::table('proc_items')->value('id');
+        $line = fn (string $code) => ['item_id' => $item, 'description' => $code, 'quantity' => 1, 'unit_price' => 5];
+        $items = DB::table('proc_items')->count();
+        $order = $this->postJson("/api/metas/{$this->orderForm}/data", ['supplier_id' => $this->supplier, 'order_date' => '2026-10-21', 'lines' => [$line('LF-1'), $line('LF-2')]])->assertCreated()->json();
+
+        $this->assertSame($items + 2, DB::table('proc_items')->count());
+        $made = DB::table('proc_items')->whereIn('code', ['LF-1', 'LF-2'])->pluck('id', 'code');
+        // The write-back step updated each line: it now holds its item's id, and the answer shows it.
+        $lines = DB::table('proc_purchase_order_lines')->where('purchase_order_id', $order['id'])->pluck('delivered_quantity', 'description')->all();
+        $this->assertEquals(['LF-1' => $made['LF-1'], 'LF-2' => $made['LF-2']], $lines);
+        $this->assertEquals([$made['LF-1'], $made['LF-2']], array_column($order['lines'], 'delivered_quantity'));
+
+        // Editing the order: kept lines don't run the flow again, a new one does.
+        $this->putJson("/api/metas/{$this->orderForm}/data/{$order['id']}", ['lines' => [...$order['lines'], $line('LF-3')]])->assertOk();
+        $this->assertSame($items + 3, DB::table('proc_items')->count());
+
+        // A step refusing undoes the whole order: the code is taken, so the item form says no.
+        $orders = DB::table('proc_purchase_orders')->count();
+        $this->postJson("/api/metas/{$this->orderForm}/data", ['supplier_id' => $this->supplier, 'order_date' => '2026-10-21', 'lines' => [$line('LF-4'), $line('LF-1')]])->assertUnprocessable();
+        $this->assertSame($orders, DB::table('proc_purchase_orders')->count());
+        $this->assertSame(0, DB::table('proc_items')->where('code', 'LF-4')->count());
     }
 
     public function test_the_builder_refuses_a_value_from_a_step_not_in_the_flow(): void

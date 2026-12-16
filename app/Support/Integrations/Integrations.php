@@ -3,6 +3,7 @@
 namespace App\Support\Integrations;
 
 use App\Models\Integration;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -23,7 +24,11 @@ class Integrations
         Mattermost::class,
         TwilioSms::class,
         HttpSms::class,
-        MongolianOperators::class,
+        UnitelSms::class,
+        MobicomSms::class,
+        SkytelSms::class,
+        GMobileSms::class,
+        OndoSms::class,
         SmtpEmail::class,
         ResendEmail::class,
         GoogleSheets::class,
@@ -68,5 +73,32 @@ class Integrations
         }
 
         return Integration::whereIn('provider', $keys)->where('is_active', true)->orderBy('id')->first();
+    }
+
+    /**
+     * The company's SMS integration for this number: its operator's own one when that is switched
+     * on (MongolianOperator), else the first other one switched on, else null (the platform's).
+     *
+     * @param  Collection<int, Integration>|null  $active  the SMS integrations switched on, by id, when already read
+     */
+    public static function smsFor(string $to, ?Collection $active = null): ?Integration
+    {
+        $active ??= self::allActive('sms');
+        $operator = MongolianOperator::operatorOfAny($to);
+        $own = fn (Integration $i) => $i->provider() instanceof MongolianOperator;
+
+        return ($operator ? $active->first(fn (Integration $i) => $own($i) && $i->provider()->operator() === $operator) : null)
+            ?? $active->first(fn (Integration $i) => ! $own($i));
+    }
+
+    /** @return Collection<int, Integration> every integration of this kind switched on, by id */
+    public static function allActive(string $kind): Collection
+    {
+        $keys = collect(self::providers())->filter(fn (Provider $p) => $p->kind() === $kind)->keys()->all();
+        if ($keys === [] || ! Schema::hasTable('integrations')) {
+            return new Collection;
+        }
+
+        return Integration::whereIn('provider', $keys)->where('is_active', true)->orderBy('id')->get();
     }
 }

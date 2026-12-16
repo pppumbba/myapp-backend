@@ -71,12 +71,22 @@ abstract class Provider
         return collect($this->fields())->where('type', 'secret')->pluck('key')->values()->all();
     }
 
+    /**
+     * Integrations of one group take turns: the first switched on is the one used. Most share
+     * their kind's; a Mongolian operator is its own, used beside the others for its numbers.
+     */
+    public function group(): string
+    {
+        return $this->kind();
+    }
+
     /** As the API lists it. */
     public function toApi(): array
     {
         return [
             'key' => $this->key(),
             'kind' => $this->kind(),
+            'group' => $this->group(),
             'label' => $this->label(),
             'description' => $this->description(),
             'fields' => $this->fields(),

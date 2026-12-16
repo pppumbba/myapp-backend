@@ -736,5 +736,6 @@
     "Pick a frame, or paste the link of one (Copy link to selection in Figma).": "Фрейм сонгох, эсвэл түүний холбоосыг буулгана уу (Figma-д Copy link to selection).",
     "That Canva sign-in expired. Press Connect to Canva again.": "Тэр Canva нэвтрэлтийн хугацаа дууссан. Canva-д холбох товчийг дахин дарна уу.",
     "Canva sign-in was cancelled: :reason": "Canva нэвтрэлт цуцлагдлаа: :reason",
-    "That Canva connection was removed.": "Тэр Canva холболт устгагдсан байна."
+    "That Canva connection was removed.": "Тэр Canva холболт устгагдсан байна.",
+    ":number is a :other number; :operator delivers only to its own.": ":number нь :other-ын дугаар; :operator зөвхөн өөрийн дугаарууд руу хүргэнэ."
 }
