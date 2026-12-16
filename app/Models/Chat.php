@@ -17,10 +17,13 @@ class Chat extends Model
 
     public const GROUP = 'group';
 
+    /** A person writing to the company's Facebook Page or Instagram (App\Support\SocialInbox). */
+    public const SOCIAL = 'social';
+
     /** Someone counts as typing for this long after their last keystroke ping. */
     public const TYPING_SECONDS = 5;
 
-    protected $fillable = ['type', 'name', 'direct_key', 'created_by', 'last_message_at'];
+    protected $fillable = ['type', 'name', 'direct_key', 'created_by', 'last_message_at', 'social_contact_id'];
 
     protected function casts(): array
     {

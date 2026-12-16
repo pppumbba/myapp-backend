@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\DesignImport;
 use App\Models\Meta;
 use App\Models\MetaParam;
 use App\Support\Access;
@@ -120,6 +121,13 @@ class DocumentController extends Controller
     public function asset(Request $request, Meta $meta, string $name): StreamedResponse
     {
         Access::require($request->user(), $meta, 'view');
+        // design:{uid} — a picture kept from Figma or Canva.
+        if (str_starts_with($name, 'design:')) {
+            $path = DesignImport::where('uid', substr($name, 7))->value('path');
+            abort_unless($path && Storage::disk('local')->exists($path), 404);
+
+            return Storage::disk('local')->response($path, null, ['Cache-Control' => 'private, max-age=300']);
+        }
         $path = Documents::ASSETS."/{$meta->id}/{$name}";
         abort_unless(preg_match('/^[0-9a-f-]{36}\.(png|jpe?g|gif)$/', $name) && Storage::disk('local')->exists($path), 404);
 

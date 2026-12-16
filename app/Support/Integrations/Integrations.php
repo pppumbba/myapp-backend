@@ -17,8 +17,13 @@ class Integrations
     public const PROVIDERS = [
         Telegram::class,
         Slack::class,
+        MicrosoftTeams::class,
+        Discord::class,
+        GoogleChat::class,
+        Mattermost::class,
         TwilioSms::class,
         HttpSms::class,
+        MongolianOperators::class,
         SmtpEmail::class,
         ResendEmail::class,
         GoogleSheets::class,
@@ -28,6 +33,14 @@ class Integrations
         GolomtBank::class,
         TdbBank::class,
         QPay::class,
+        GolomtPay::class,
+        MonPay::class,
+        EBarimt::class,
+        MetaMessaging::class,
+        Viber::class,
+        WhatsApp::class,
+        Figma::class,
+        Canva::class,
     ];
 
     /** @return array<string, Provider> by key */

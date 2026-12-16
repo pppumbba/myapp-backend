@@ -54,6 +54,17 @@ abstract class Provider
         return null;
     }
 
+    /**
+     * Secrets the provider stores itself, never typed in (a sign-in's refresh token): kept when
+     * an admin edits the fields.
+     *
+     * @return list<string>
+     */
+    public function keptSecrets(): array
+    {
+        return [];
+    }
+
     /** @return list<string> */
     public function secretKeys(): array
     {

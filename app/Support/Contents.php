@@ -63,26 +63,68 @@ class Contents
      */
     public static function keep(Meta $meta, MetaParam $param, string $table, int $recordId, string $bytes, string $name, ?User $user): Content
     {
-        $path = self::DIRECTORY.'/'.now()->format('Y/m').'/'.Str::uuid().'.pdf';
-        Storage::disk('local')->put($path, $bytes);
+        return self::put($meta, $param, $table, $recordId, $bytes, $name, 'pdf', $user, true);
+    }
 
-        return DB::transaction(function () use ($meta, $param, $table, $recordId, $bytes, $name, $user, $path) {
+    /**
+     * Puts a file the server made (a PDF, a picture from Canva) on a record's file field: in
+     * place of what is there ($replace, and always for a single-file field), or added.
+     */
+    public static function put(Meta $meta, MetaParam $param, string $table, int $recordId, string $bytes, string $name, string $extension, ?User $user, bool $replace = false): Content
+    {
+        $path = self::DIRECTORY.'/'.now()->format('Y/m').'/'.Str::uuid().'.'.$extension;
+        Storage::disk('local')->put($path, $bytes);
+        $replace = $replace || $param->data_type !== 'multifile';
+
+        return DB::transaction(function () use ($meta, $param, $table, $recordId, $bytes, $name, $extension, $user, $path, $replace) {
             $content = Content::create([
                 'physical_path' => $path,
                 'file_name' => mb_substr($name, 0, 255),
-                'file_extension' => 'pdf',
+                'file_extension' => $extension,
                 'file_size' => strlen($bytes),
                 'type_id' => is_numeric($param->json_config['type_id'] ?? null) ? (int) $param->json_config['type_id'] : null,
                 'is_public' => (bool) ($param->json_config['public'] ?? false),
                 'created_by' => $user?->id,
             ]);
-            $old = self::mapped($table, $param->field_path, [$recordId]);
+            $old = $replace ? self::mapped($table, $param->field_path, [$recordId]) : collect();
             DB::table('content_map')->whereIn('id', $old->pluck('id'))->delete();
             DB::table('content_map')->insert(['content_id' => $content->id, 'record_id' => $recordId, 'workflow_meta_id' => $meta->id, 'param_id' => $param->id, 'created_at' => now(), 'updated_at' => now()]);
             DB::afterCommit(fn () => self::prune($old->pluck('content_id')->all()));
 
             return $content;
         });
+    }
+
+    /**
+     * A file the server fetched (a picture from Figma or Canva) as an upload for a field, kept
+     * unattached until a form saves it, checked like an upload.
+     */
+    public static function uploadBytes(MetaParam $param, string $bytes, string $name, string $extension, ?User $user): Content
+    {
+        $config = $param->json_config ?? [];
+        $accept = array_map(fn ($e) => strtolower(ltrim((string) $e, '.')), (array) ($config['accept'] ?? []));
+        $max = (int) ($config['max_size'] ?? self::MAX_SIZE);
+        if ($extension === 'jpg' && in_array('jpeg', $accept, true)) {
+            $extension = 'jpeg';
+        }
+        if (in_array($extension, self::BLOCKED, true) || ($accept && ! in_array($extension, $accept, true))) {
+            throw ValidationException::withMessages(['file' => $accept ? __('This field takes :types files.', ['types' => implode(', ', $accept)]) : __(':extension files cannot be attached.', ['extension' => $extension])]);
+        }
+        if (strlen($bytes) > $max * 1024) {
+            throw ValidationException::withMessages(['file' => __('The file is larger than :size.', ['size' => self::size($max * 1024)])]);
+        }
+        $path = self::DIRECTORY.'/'.now()->format('Y/m').'/'.Str::uuid().'.'.$extension;
+        Storage::disk('local')->put($path, $bytes);
+
+        return Content::create([
+            'physical_path' => $path,
+            'file_name' => mb_substr($name, 0, 255),
+            'file_extension' => $extension,
+            'file_size' => strlen($bytes),
+            'type_id' => is_numeric($config['type_id'] ?? null) ? (int) $config['type_id'] : null,
+            'is_public' => (bool) ($config['public'] ?? false),
+            'created_by' => $user?->id,
+        ]);
     }
 
     /** An upload for a field, kept unattached until a form saves it to a record. */

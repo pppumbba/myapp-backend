@@ -138,10 +138,12 @@ CREATE TABLE `chats` (
   `last_message_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
+  `social_contact_id` bigint unsigned DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `chats_direct_key_unique` (`direct_key`),
   KEY `chats_created_by_foreign` (`created_by`),
-  KEY `chats_last_message_at_index` (`last_message_at`)
+  KEY `chats_last_message_at_index` (`last_message_at`),
+  KEY `chats_social_contact_id_index` (`social_contact_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `config` (
@@ -215,6 +217,76 @@ CREATE TABLE `contents` (
   PRIMARY KEY (`id`),
   KEY `contents_created_by_foreign` (`created_by`),
   KEY `contents_type_id_index` (`type_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
+CREATE TABLE `design_imports` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `uid` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `integration_id` bigint unsigned DEFAULT NULL,
+  `provider` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `source_key` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `source_node` varchar(200) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `source_url` varchar(1000) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `format` varchar(8) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `scale` decimal(4,2) DEFAULT NULL,
+  `path` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `mime` varchar(60) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `size` int unsigned NOT NULL DEFAULT '0',
+  `width` int unsigned DEFAULT NULL,
+  `height` int unsigned DEFAULT NULL,
+  `synced_at` timestamp NULL DEFAULT NULL,
+  `last_error` text COLLATE utf8mb4_unicode_ci,
+  `created_by` bigint unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `design_imports_uid_unique` (`uid`),
+  KEY `design_imports_provider_source_key_index` (`provider`,`source_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
+CREATE TABLE `ebarimt_receipts` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `integration_id` bigint unsigned DEFAULT NULL,
+  `meta_id` bigint unsigned NOT NULL,
+  `record_id` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `type` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `customer_tin` varchar(14) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `customer_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `consumer_no` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `total_amount` decimal(18,2) NOT NULL,
+  `total_vat` decimal(18,2) NOT NULL DEFAULT '0.00',
+  `total_city_tax` decimal(18,2) NOT NULL DEFAULT '0.00',
+  `payment_code` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'CASH',
+  `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'issued',
+  `receipt_id` varchar(40) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `lottery` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `qr_data` text COLLATE utf8mb4_unicode_ci,
+  `receipt_date` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `items` json DEFAULT NULL,
+  `error` text COLLATE utf8mb4_unicode_ci,
+  `returned_at` timestamp NULL DEFAULT NULL,
+  `returned_by` bigint unsigned DEFAULT NULL,
+  `created_by` bigint unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `ebarimt_receipts_receipt_id_unique` (`receipt_id`),
+  KEY `ebarimt_receipts_meta_id_record_id_index` (`meta_id`,`record_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
+CREATE TABLE `exchange_rates` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `rate_date` date NOT NULL,
+  `currency` varchar(8) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `rate` decimal(20,6) NOT NULL,
+  `source` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'mongolbank',
+  `created_by` bigint unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `exchange_rates_rate_date_currency_source_unique` (`rate_date`,`currency`,`source`),
+  KEY `exchange_rates_currency_rate_date_index` (`currency`,`rate_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `integrations` (
@@ -933,6 +1005,23 @@ CREATE TABLE `sms_messages` (
   KEY `sms_messages_status_index` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
+CREATE TABLE `social_contacts` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `integration_id` bigint unsigned NOT NULL,
+  `platform` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `sender_id` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `username` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `picture` text COLLATE utf8mb4_unicode_ci,
+  `chat_id` bigint unsigned DEFAULT NULL,
+  `last_incoming_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `social_contacts_integration_id_platform_sender_id_unique` (`integration_id`,`platform`,`sender_id`),
+  KEY `social_contacts_chat_id_index` (`chat_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
 CREATE TABLE `tags` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `name` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -1625,5 +1714,17 @@ INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_16_000006_add_b
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_16_000007_add_statement_files_to_bank_accounts', 1)
 -- @@
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_16_000008_create_payment_requests_table', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_16_000009_create_exchange_rates_table', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_16_000010_add_exchange_rates_page', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_16_000011_create_ebarimt_receipts_table', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_16_000012_create_social_contacts_table', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_17_000000_create_integrations_app', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_17_000001_create_design_imports_table', 1)
 -- @@
 SET FOREIGN_KEY_CHECKS = 1

@@ -154,6 +154,9 @@ class IntegrationsController extends Controller
                 $errors[($field['type'] === 'secret' ? 'secrets.' : 'settings.').$key] = __(':field is required.', ['field' => $field['label']]);
             }
         }
+        foreach ($provider->keptSecrets() as $key) {
+            $secrets[$key] = $current?->secret($key);
+        }
         if ($errors === []) {
             [$settings, $errors] = $provider->check($settings, $secrets);
         }

@@ -147,7 +147,7 @@ class ProcessFlow
 
     /**
      * What a node on the builder's canvas takes in and passes on, as field/label pairs.
-     * A form takes its fields (not its key or lines) and passes on the saved record (with id).
+     * A form takes its fields (not its lines, nor its key unless typed by hand) and passes on the saved record (with id).
      * A stage query takes its parameters and passes them on plus affected. A get takes its
      * parameters (and any other :name in its query) and passes on its query's columns.
      *
@@ -162,7 +162,8 @@ class ProcessFlow
 
         switch ($meta->type?->code) {
             case 'form':
-                $inputs = $params->reject(fn (MetaParam $p) => $p->is_primary || $p->field_path === 'id')
+                // The key only where the form takes it typed by hand (is_show): an id that exists saves over that record.
+                $inputs = $params->reject(fn (MetaParam $p) => ($p->is_primary || $p->field_path === 'id') && ! ($p->is_primary && $p->is_show))
                     ->map(fn (MetaParam $p) => $port($p->field_path, $p->label_name))->values()->all();
                 $outputs = collect($all)->contains('field', 'id') ? $all : [$port('id'), ...$all];
 

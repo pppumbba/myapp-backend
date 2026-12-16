@@ -15,6 +15,8 @@ use App\Support\Customers;
 use App\Support\CustomerSchema;
 use App\Support\DbDialect;
 use App\Support\DefaultMetas;
+use App\Support\EBarimtReceipts;
+use App\Support\ExchangeRates;
 use App\Support\Market\Companies;
 use App\Support\Market\Escrow;
 use App\Support\Market\Tenders;
@@ -97,6 +99,21 @@ Artisan::command('payments:check', function () {
 })->purpose('Check pending record payments');
 
 Schedule::command('customers:each payments:check')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
+
+/** E-barimt: PosAPI's waiting receipts sent to ebarimt.mn (it also sends by itself). */
+Artisan::command('ebarimt:send', function () {
+    $this->info(EBarimtReceipts::sendAll().' PosAPI sent.');
+})->purpose('Send waiting e-barimt receipts');
+
+Schedule::command('customers:each ebarimt:send')->hourly()->withoutOverlapping()->onOneServer();
+
+/** Mongolbank's exchange rates, fetched once and written into the company (App\Support\ExchangeRates). */
+Artisan::command('rates:mongolbank', function () {
+    $this->info(ExchangeRates::readMongolbank().' rates kept.');
+})->purpose('Read Mongolbank exchange rates');
+
+// Mongolbank publishes in the late afternoon; the morning run catches a missed day.
+Schedule::command('customers:each rates:mongolbank')->twiceDaily(9, 18)->timezone(Banks::TIMEZONE)->withoutOverlapping()->onOneServer();
 
 Schedule::command('customers:each bank:read')->dailyAt('06:00')->timezone(Banks::TIMEZONE)->withoutOverlapping()->onOneServer();
 

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Meta;
+use App\Models\MetaParam;
 use App\Models\User;
 use Database\Seeders\ProcurementDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -183,6 +184,31 @@ class ProcessFlowTest extends TestCase
         $this->assertContains('supplier_id', $fields($ports[$this->orderForm]['inputs']));
         $this->assertSame(['id'], $fields($ports[$get]['inputs']));
         $this->assertContains('po_number', $fields($ports[$get]['outputs']));
+    }
+
+    public function test_a_step_form_whose_key_is_typed_by_hand_takes_the_id_and_saves_over_that_record(): void
+    {
+        $items = fn () => $this->getJson("/api/metas/{$this->requestForm}/process-flow/ports?ids={$this->itemForm}")->json("{$this->itemForm}.inputs.*.field");
+        $this->assertNotContains('id', $items());
+
+        MetaParam::where('main_meta_id', $this->itemForm)->where('is_primary', true)->update(['is_show' => true]);
+        $this->assertContains('id', $items());
+
+        $item = DB::table('proc_items')->first();
+        $this->putJson("/api/metas/{$this->requestForm}/process-flow", [
+            'steps' => [['key' => 'item', 'process_id' => $this->itemForm, 'behaviours' => [
+                ['source_path' => 'item_id', 'target_path' => 'id'],
+                ['source_path' => '=Renamed by the flow', 'target_path' => 'name'],
+                ['source_path' => "={$item->code}", 'target_path' => 'code'],
+                ['source_path' => "={$item->unit_price}", 'target_path' => 'unit_price'],
+            ]]],
+            'transitions' => [['source' => null, 'target' => 'item', 'criteria' => []]],
+        ])->assertOk();
+
+        $count = DB::table('proc_items')->count();
+        $this->request('Desks', ['item_id' => $item->id])->assertCreated()->assertJsonPath('_processes.0.id', $item->id);
+        $this->assertSame($count, DB::table('proc_items')->count());
+        $this->assertSame('Renamed by the flow', DB::table('proc_items')->where('id', $item->id)->value('name'));
     }
 
     public function test_the_builder_refuses_a_value_from_a_step_not_in_the_flow(): void

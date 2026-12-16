@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Http\Controllers\Api\V1\MetaDataController;
 use App\Jobs\SendNotificationEmail;
+use App\Jobs\SendWhatsAppTemplate;
 use App\Mail\NotificationMail;
 use App\Models\Meta;
 use App\Models\MetaNotificationMap;
@@ -139,6 +140,11 @@ class Notifier
         if ($only === null && ($post = self::posts($rule))) {
             ChatPosts::queue(self::chatText($message), $post['integration_id'], $post['chat'], 'notification:'.$rule->id, self::sourceTable($rule), $id);
         }
+        // And a WhatsApp template to the record's phone number, once per firing, by the queue.
+        if ($only === null && ($wa = self::whatsapp($rule)) && $record && ($phone = trim((string) ($record->{$wa['phone_field']} ?? ''))) !== '') {
+            $fill = self::filler($rule, $record, $id, $actor, $before, $statusId);
+            SendWhatsAppTemplate::dispatch($wa['integration_id'], $phone, $wa['template'], $wa['language'], array_map(fn ($v) => trim($fill((string) $v)), $wa['values']))->afterCommit();
+        }
 
         if ($email && $rows->isNotEmpty()) {
             // The rows just written: queued for this rule at this moment, for these people.
@@ -163,6 +169,24 @@ class Notifier
         $integration = is_array($post) ? (int) ($post['integration_id'] ?? 0) : 0;
 
         return $integration > 0 ? ['integration_id' => $integration, 'chat' => is_string($post['chat'] ?? null) && trim($post['chat']) !== '' ? trim($post['chat']) : null] : null;
+    }
+
+    /**
+     * The WhatsApp template the rule also sends (json_config.whatsapp): the connection, the
+     * record's field holding the phone number, the template and its variables' values ({field}
+     * placeholders, as in the title).
+     *
+     * @return array{integration_id: int, phone_field: string, template: string, language: string, values: list<string>}|null
+     */
+    public static function whatsapp(Meta $rule): ?array
+    {
+        $w = $rule->json_config['whatsapp'] ?? null;
+        if (! is_array($w) || empty($w['integration_id']) || empty($w['phone_field']) || empty($w['template']) || empty($w['language'])) {
+            return null;
+        }
+
+        return ['integration_id' => (int) $w['integration_id'], 'phone_field' => (string) $w['phone_field'], 'template' => (string) $w['template'], 'language' => (string) $w['language'],
+            'values' => array_values(array_map('strval', (array) ($w['values'] ?? [])))];
     }
 
     /** A notification as one chat message: its title, its message and where it links, a line each. */

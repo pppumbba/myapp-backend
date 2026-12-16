@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Http\Controllers\Api\V1\MetaDataController;
+use App\Models\DesignImport;
 use App\Models\Meta;
 use App\Models\MetaParam;
 use App\Models\User;
@@ -42,7 +43,7 @@ class Documents
     /** Uploaded images: {uuid}.{ext} under this folder, per report meta. */
     public const ASSETS = 'document-assets';
 
-    private const ASSET_NAME = '/^[0-9a-f-]{36}\.(png|jpe?g|gif)$/';
+    private const ASSET_NAME = '/^([0-9a-f-]{36}\.(png|jpe?g|gif)|design:[A-Za-z0-9]{40})$/';
 
     private const MAX_RECORDS = 100;
 
@@ -563,17 +564,21 @@ class Documents
 
     private static function image(Meta $meta, string $src, float $w, float $h): string
     {
-        if ($src === '' || ! Storage::disk('local')->exists(self::ASSETS."/{$meta->id}/{$src}")) {
+        // design:{uid} — a picture kept from Figma or Canva (DesignImports), so a refresh shows here too.
+        $path = str_starts_with($src, 'design:')
+            ? DesignImport::where('uid', substr($src, 7))->whereIn('format', ['png', 'jpg', 'gif'])->value('path')
+            : self::ASSETS."/{$meta->id}/{$src}";
+        if ($src === '' || ! $path || ! Storage::disk('local')->exists($path)) {
             return '';
         }
         // dompdf reads PNG and GIF through GD; without it they are left out rather than failing the PDF.
-        if (! extension_loaded('gd') && ! preg_match('/\.jpe?g$/', $src)) {
+        if (! extension_loaded('gd') && ! preg_match('/\.jpe?g$/', $path)) {
             return '';
         }
-        $type = match (strtolower(pathinfo($src, PATHINFO_EXTENSION))) {
+        $type = match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
             'png' => 'image/png', 'gif' => 'image/gif', default => 'image/jpeg',
         };
-        $data = base64_encode(Storage::disk('local')->get(self::ASSETS."/{$meta->id}/{$src}"));
+        $data = base64_encode(Storage::disk('local')->get($path));
         $size = @getimagesizefromstring(base64_decode($data));
         // Fits the box, keeping its shape.
         [$iw, $ih] = $size ? [$size[0], $size[1]] : [1, 1];
