@@ -86,6 +86,10 @@ class AppServiceProvider extends ServiceProvider
             Limit::perHour(20)->by('register-hour:'.$request->ip()),
         ]);
 
+        // The integration API (/api/v1): per API key, config api.rate_limit a minute.
+        RateLimiter::for('api-client', fn (Request $request) => Limit::perMinute(max(1, (int) config('api.rate_limit', 120)))
+            ->by('api-client:'.($request->user()?->currentAccessToken()?->getKey() ?? $request->ip())));
+
         // Changing the password checks the current one: a stolen token must not be able to guess it.
         RateLimiter::for('password', fn (Request $request) => Limit::perMinute(5)->by('password:'.($request->user()?->id ?? $request->ip())));
     }

@@ -26,6 +26,7 @@ use App\Support\ProcessFlow;
 use App\Support\QueryDesign;
 use App\Support\RecordLog;
 use App\Support\SessionValues;
+use App\Support\Webhooks;
 use App\Support\Xlsx;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
@@ -717,7 +718,10 @@ class MetaDataController extends Controller
 
             return [$id, ProcessFlow::run($meta, $record, $request->user())];
         })));
-        DB::afterCommit(fn () => Notifier::recordChanged($source['table'], 'created', (int) $id, $request->user()));
+        DB::afterCommit(function () use ($source, $id, $request) {
+            Notifier::recordChanged($source['table'], 'created', (int) $id, $request->user());
+            Webhooks::recordChanged($source['table'], 'created', (int) $id);
+        });
         Documents::keepFor($meta, $source['table'], (int) $id, $request->user());
 
         $row = $this->withFiles($meta, [$this->withDetails($this->find($source, $id), $all, $id)], $source['key'])[0];
@@ -841,6 +845,7 @@ class MetaDataController extends Controller
             }
         })));
         Notifier::recordChanged($source['table'], 'updated', $id, $request->user(), $before);
+        Webhooks::recordChanged($source['table'], 'updated', $id, $before);
         Documents::keepFor($meta, $source['table'], $id, $request->user());
 
         return response()->json($this->withFiles($meta, [$this->withDetails($this->find($source, $id), $all, $id)], $source['key'])[0]);
@@ -880,6 +885,7 @@ class MetaDataController extends Controller
 
         abort_if(! $deleted, 404, 'Record not found.');
         Notifier::recordChanged($source['table'], 'deleted', $id, $request->user(), $before);
+        Webhooks::recordChanged($source['table'], 'deleted', $id, $before);
 
         return response()->json(null, 204);
     }
