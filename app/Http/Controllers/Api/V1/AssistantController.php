@@ -8,7 +8,10 @@ use Anthropic\Core\Exceptions\APIStatusException;
 use Anthropic\Core\Exceptions\AuthenticationException;
 use Anthropic\Core\Exceptions\RateLimitException;
 use App\Http\Controllers\Controller;
+use App\Support\AiKey;
+use App\Support\Assistant\AssistantCallFailed;
 use App\Support\Assistant\AssistantTools;
+use App\Support\Assistant\OpenAiCompatibleChat;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -51,14 +54,42 @@ class AssistantController extends Controller
         ]);
         abort_unless(end($data['messages'])['role'] === 'user', 422, __('The last message must be the user\'s.'));
 
-        $key = config('services.anthropic.key');
+        // The user's own key, else their company's, else the platform's.
+        $key = AiKey::for($request->user());
         if (! $key) {
-            return response()->json(['message' => __('The AI assistant is not set up yet: ANTHROPIC_API_KEY is missing on the server.')], 503);
+            return response()->json(['message' => __('The AI assistant is not set up yet: add an AI API key under Profile → AI assistant.')], 503);
         }
 
-        $client = new Client(apiKey: $key);
         $tools = new AssistantTools($request->user());
         $messages = array_map(fn (array $m) => ['role' => $m['role'], 'content' => $m['content']], $data['messages']);
+
+        return $key->provider === 'claude' ? $this->claude($key, $tools, $messages) : $this->openAiCompatible($key, $tools, $messages);
+    }
+
+    /** The same loop on an OpenAI-style server (OpenAiCompatibleChat), its failures told the same way. */
+    private function openAiCompatible(AiKey $key, AssistantTools $tools, array $messages): JsonResponse
+    {
+        try {
+            $reply = OpenAiCompatibleChat::run($key, self::SYSTEM, $tools, $messages, self::MAX_ROUNDS);
+        } catch (AssistantCallFailed $e) {
+            $key->used($e->getMessage());
+
+            return match ($e->kind) {
+                'refused' => response()->json(['message' => $key->refusedMessage()], 503),
+                'busy' => response()->json(['message' => __('The AI assistant is busy. Try again in a minute.')], 429),
+                'unreachable' => response()->json(['message' => __('The AI assistant could not be reached. Try again.')], 503),
+                default => response()->json(['message' => __('The AI assistant could not answer: :error', ['error' => $e->getMessage()])], 502),
+            };
+        }
+        $key->used();
+
+        return $this->answer($reply ?? __('That took too many steps. Try asking for one thing at a time.'), $tools);
+    }
+
+    /** The tool loop on Claude (Anthropic's SDK). */
+    private function claude(AiKey $key, AssistantTools $tools, array $messages): JsonResponse
+    {
+        $client = new Client(apiKey: $key->key);
 
         try {
             for ($round = 0; $round < self::MAX_ROUNDS; $round++) {
@@ -74,6 +105,7 @@ class AssistantController extends Controller
                     betas: ['server-side-fallback-2026-07-01'],
                 );
 
+                $key->used();
                 if ($response->stopReason === 'refusal') {
                     return $this->answer(__('I can\'t help with that request.'), $tools);
                 }
@@ -94,7 +126,9 @@ class AssistantController extends Controller
 
             return $this->answer(__('That took too many steps. Try asking for one thing at a time.'), $tools);
         } catch (AuthenticationException) {
-            return response()->json(['message' => __('The AI assistant\'s API key was refused. Check ANTHROPIC_API_KEY on the server.')], 503);
+            $key->used(__('The API key was refused.'));
+
+            return response()->json(['message' => $key->refusedMessage()], 503);
         } catch (RateLimitException) {
             return response()->json(['message' => __('The AI assistant is busy. Try again in a minute.')], 429);
         } catch (APIConnectionException) {

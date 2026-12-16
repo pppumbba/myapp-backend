@@ -322,6 +322,26 @@ class MetaDataController extends Controller
     public function export(Request $request, Meta $meta): Response
     {
         Access::requireRecords($request->user(), $meta);
+        ['headers' => $headers, 'types' => $types, 'rows' => $lines] = $this->exportTable($request, $meta);
+
+        $bytes = Xlsx::write($meta->label_name ?: $meta->name, $headers, $lines, $types);
+        $file = Str::slug($meta->label_name ?: $meta->name).'-'.now()->format('Y-m-d').'.xlsx';
+
+        return response($bytes, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="'.$file.'"',
+        ]);
+    }
+
+    /**
+     * The grid as a table, the way export gives it (and a Google Sheets sync, App\Support\SheetSyncs):
+     * its shown columns, lookups and statuses as their names, filtered and sorted by the request,
+     * at most EXPORT_ROWS. The caller checks that the request's user may read the records.
+     *
+     * @return array{headers: list<string>, types: list<string>, rows: Collection<int, list<mixed>>}
+     */
+    public function exportTable(Request $request, Meta $meta): array
+    {
         $source = $this->source($meta);
         abort_if($meta->type?->code === 'report', 422, 'A report prints one record; print it instead.');
 
@@ -388,13 +408,7 @@ class MetaDataController extends Controller
             return $line;
         });
 
-        $bytes = Xlsx::write($meta->label_name ?: $meta->name, $headers, $lines, $types);
-        $file = Str::slug($meta->label_name ?: $meta->name).'-'.now()->format('Y-m-d').'.xlsx';
-
-        return response($bytes, 200, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Content-Disposition' => 'attachment; filename="'.$file.'"',
-        ]);
+        return ['headers' => $headers, 'types' => $types, 'rows' => $lines];
     }
 
     /**

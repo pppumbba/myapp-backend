@@ -13,6 +13,70 @@ CREATE TABLE `autonumbers` (
   UNIQUE KEY `autonumbers_table_name_column_name_prefix_suffix_unique` (`table_name`,`column_name`,`prefix`,`suffix`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
+CREATE TABLE `bank_accounts` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `integration_id` bigint unsigned DEFAULT NULL,
+  `bank_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `account_number` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `iban` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `currency` varchar(3) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `import_map` json DEFAULT NULL,
+  `read_until` date DEFAULT NULL,
+  `last_read_at` datetime DEFAULT NULL,
+  `last_error` text COLLATE utf8mb4_unicode_ci,
+  `last_error_at` datetime DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `bank_accounts_integration_id_account_number_unique` (`integration_id`,`account_number`),
+  KEY `bank_accounts_integration_id_index` (`integration_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
+CREATE TABLE `bank_match_rules` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `meta_id` bigint unsigned NOT NULL,
+  `reference_field` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `amount_field` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `set_field` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `set_value` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `created_by` bigint unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
+CREATE TABLE `bank_transactions` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `bank_account_id` bigint unsigned NOT NULL,
+  `bank_ref` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `posted_at` datetime DEFAULT NULL,
+  `direction` varchar(3) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `amount` decimal(18,2) NOT NULL,
+  `currency` varchar(3) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `balance` decimal(18,2) DEFAULT NULL,
+  `description` text COLLATE utf8mb4_unicode_ci,
+  `counterparty_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `counterparty_account` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `raw` json DEFAULT NULL,
+  `matched_rule_id` bigint unsigned DEFAULT NULL,
+  `matched_meta_id` bigint unsigned DEFAULT NULL,
+  `matched_record_id` bigint unsigned DEFAULT NULL,
+  `matched_previous` text COLLATE utf8mb4_unicode_ci,
+  `matched_at` datetime DEFAULT NULL,
+  `matched_by` bigint unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `bank_transactions_bank_account_id_bank_ref_unique` (`bank_account_id`,`bank_ref`),
+  KEY `bank_transactions_matched_meta_id_matched_record_id_index` (`matched_meta_id`,`matched_record_id`),
+  KEY `bank_transactions_bank_account_id_index` (`bank_account_id`),
+  KEY `bank_transactions_posted_at_index` (`posted_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
 CREATE TABLE `chat_members` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `chat_id` bigint unsigned NOT NULL,
@@ -41,6 +105,28 @@ CREATE TABLE `chat_messages` (
   KEY `chat_messages_chat_id_id_index` (`chat_id`,`id`),
   CONSTRAINT `chat_messages_chat_id_foreign` FOREIGN KEY (`chat_id`) REFERENCES `chats` (`id`) ON DELETE CASCADE,
   CONSTRAINT `chat_messages_chk_1` CHECK (json_valid(`data`))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
+CREATE TABLE `chat_posts` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `integration_id` bigint unsigned DEFAULT NULL,
+  `chat` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `text` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'queued',
+  `attempts` tinyint unsigned NOT NULL DEFAULT '0',
+  `provider` varchar(48) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `provider_id` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `error` text COLLATE utf8mb4_unicode_ci,
+  `source` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `record_table` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `record_id` bigint unsigned DEFAULT NULL,
+  `sent_at` datetime DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `chat_posts_record_table_record_id_index` (`record_table`,`record_id`),
+  KEY `chat_posts_integration_id_index` (`integration_id`),
+  KEY `chat_posts_status_index` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `chats` (
@@ -129,6 +215,23 @@ CREATE TABLE `contents` (
   PRIMARY KEY (`id`),
   KEY `contents_created_by_foreign` (`created_by`),
   KEY `contents_type_id_index` (`type_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
+CREATE TABLE `integrations` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `provider` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT '1',
+  `settings` json DEFAULT NULL,
+  `secrets` text COLLATE utf8mb4_unicode_ci,
+  `last_used_at` datetime DEFAULT NULL,
+  `last_error` text COLLATE utf8mb4_unicode_ci,
+  `last_error_at` datetime DEFAULT NULL,
+  `created_by` bigint unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `integrations_provider_index` (`provider`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `languages` (
@@ -224,6 +327,7 @@ CREATE TABLE `meta_forms` (
   `meta_id` bigint unsigned NOT NULL,
   `layout` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `save_and_add` tinyint(1) DEFAULT NULL,
+  `remove_duplicates` tinyint(1) DEFAULT NULL,
   `process_main_at` json DEFAULT NULL,
   `print_meta_id` bigint unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
@@ -633,6 +737,37 @@ CREATE TABLE `patches` (
   CONSTRAINT `patches_chk_1` CHECK (json_valid(`data_tables`))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
+CREATE TABLE `payment_requests` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `integration_id` bigint unsigned NOT NULL,
+  `meta_id` bigint unsigned NOT NULL,
+  `record_id` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `amount` decimal(18,2) NOT NULL,
+  `currency` varchar(3) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'MNT',
+  `description` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `status` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
+  `provider` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `invoice_id` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `qr_text` text COLLATE utf8mb4_unicode_ci,
+  `qr_image` mediumtext COLLATE utf8mb4_unicode_ci,
+  `pay_url` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `app_links` json DEFAULT NULL,
+  `callback_token` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `paid_amount` decimal(18,2) DEFAULT NULL,
+  `provider_payment_id` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `paid_at` datetime DEFAULT NULL,
+  `checked_at` datetime DEFAULT NULL,
+  `error` text COLLATE utf8mb4_unicode_ci,
+  `created_by` bigint unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `payment_requests_callback_token_unique` (`callback_token`),
+  KEY `payment_requests_meta_id_record_id_index` (`meta_id`,`record_id`),
+  KEY `payment_requests_status_created_at_index` (`status`,`created_at`),
+  KEY `payment_requests_integration_id_index` (`integration_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
 CREATE TABLE `record_log` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `meta_id` bigint unsigned DEFAULT NULL,
@@ -701,6 +836,25 @@ CREATE TABLE `session_values` (
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `session_values_path_unique` (`path`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+-- @@
+CREATE TABLE `sheet_syncs` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `meta_id` bigint unsigned NOT NULL,
+  `integration_id` bigint unsigned NOT NULL,
+  `spreadsheet_id` varchar(128) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `sheet_name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `mode` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'replace',
+  `schedule` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `last_synced_at` datetime DEFAULT NULL,
+  `last_rows` int unsigned DEFAULT NULL,
+  `last_error` text COLLATE utf8mb4_unicode_ci,
+  `created_by` bigint unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `sheet_syncs_meta_id_index` (`meta_id`),
+  KEY `sheet_syncs_integration_id_index` (`integration_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 -- @@
 CREATE TABLE `site_domains` (
@@ -1453,5 +1607,23 @@ INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_12_000010_move_
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_12_000011_excel_import_modes_and_keys', 1)
 -- @@
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_14_000001_widget_settings_as_meta_params', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_15_000001_add_remove_duplicates_to_meta_forms', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_16_000001_create_integrations_table', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_16_000002_add_integrations_page', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_16_000003_create_chat_posts_table', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_16_000004_create_sheet_syncs_table', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_16_000005_create_bank_tables', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_16_000006_add_bank_page', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_16_000007_add_statement_files_to_bank_accounts', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_16_000008_create_payment_requests_table', 1)
 -- @@
 SET FOREIGN_KEY_CHECKS = 1

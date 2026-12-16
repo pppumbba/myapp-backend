@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Support\Access;
+use App\Support\AiKey;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -29,7 +30,7 @@ class AccessController extends Controller
             // Metas shared with a builder: they change them as if they had made them.
             'shared_meta_ids' => $user?->isBuilder() ? $user->sharedMetaIds() : [],
             // The AI assistant is offered only once its API key is set (AssistantController).
-            'assistant' => $user !== null && filled(config('services.anthropic.key')),
+            'assistant' => $user !== null && AiKey::for($user) !== null,
         ]);
     }
 }

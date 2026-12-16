@@ -5,9 +5,13 @@ namespace Tests\Feature;
 use App\Models\Meta;
 use App\Models\MetaParam;
 use App\Models\User;
+use App\Models\UserIntegration;
+use App\Support\AiKey;
 use App\Support\Assistant\AssistantTools;
 use Database\Seeders\ProcurementDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -39,7 +43,7 @@ class AssistantTest extends TestCase
 
         $this->postJson('/api/assistant/chat', ['messages' => [['role' => 'user', 'content' => 'Open procurement']]])
             ->assertStatus(503)
-            ->assertJsonFragment(['message' => 'The AI assistant is not set up yet: ANTHROPIC_API_KEY is missing on the server.']);
+            ->assertJsonFragment(['message' => 'The AI assistant is not set up yet: add an AI API key under Profile → AI assistant.']);
     }
 
     public function test_access_offers_the_assistant_only_when_its_api_key_is_set(): void
@@ -51,6 +55,98 @@ class AssistantTest extends TestCase
 
         config(['services.anthropic.key' => 'sk-ant-test']);
         $this->getJson('/api/user/access')->assertOk()->assertJsonPath('assistant', true);
+    }
+
+    public function test_the_assistant_uses_the_users_own_key_then_the_companys_then_the_platforms(): void
+    {
+        config(['services.anthropic.key' => 'sk-ant-platform']);
+        $admin = User::factory()->admin()->create();
+        $user = User::factory()->create();
+        Http::fake(['api.anthropic.com/v1/models*' => Http::response(['data' => []])]);
+        $this->assertSame('platform', AiKey::for($user)->source);
+
+        Sanctum::actingAs($admin);
+        $company = $this->postJson('/api/integrations', ['provider' => 'claude', 'secrets' => ['api_key' => 'sk-ant-company']])->assertCreated()->json('id');
+        $this->postJson("/api/integrations/{$company}/test")->assertOk();
+        $this->assertSame(['company', 'sk-ant-company'], [AiKey::for($user)->source, AiKey::for($user)->key]);
+
+        Sanctum::actingAs($user);
+        $this->putJson('/api/user/ai', ['provider' => 'claude', 'api_key' => ' sk-ant-mine-1234 '])->assertOk()
+            ->assertJsonPath('mine.last4', '1234')->assertJsonPath('uses.source', 'user')->assertJsonMissingPath('mine.api_key');
+        $this->assertSame('sk-ant-mine-1234', AiKey::for($user)->key);
+        $this->assertSame('company', AiKey::for($admin)->source);
+        $this->assertStringNotContainsString('sk-ant-mine', json_encode(UserIntegration::first()));
+
+        $this->deleteJson('/api/user/ai')->assertNoContent();
+        $this->getJson('/api/user/ai')->assertOk()->assertJsonPath('mine', null)->assertJsonPath('uses.source', 'company');
+
+        Sanctum::actingAs($admin);
+        $this->putJson("/api/integrations/{$company}", ['is_active' => false])->assertOk();
+        config(['services.anthropic.key' => null]);
+        $this->assertNull(AiKey::for($user));
+        Sanctum::actingAs($user);
+        $this->getJson('/api/user/access')->assertOk()->assertJsonPath('assistant', false);
+    }
+
+    public function test_a_key_claude_refuses_is_not_kept(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+        Http::fake(['api.anthropic.com/*' => Http::response(['type' => 'error', 'error' => ['type' => 'authentication_error', 'message' => 'invalid x-api-key']], 401)]);
+
+        $this->putJson('/api/user/ai', ['provider' => 'claude', 'api_key' => 'sk-ant-wrong'])->assertUnprocessable()
+            ->assertJsonPath('errors.api_key.0', 'Claude: invalid x-api-key');
+        $this->assertSame(0, UserIntegration::count());
+    }
+
+    public function test_the_assistant_runs_its_tools_on_an_openai_compatible_server(): void
+    {
+        config(['services.anthropic.key' => null]);
+        $user = User::factory()->admin()->create();
+        Sanctum::actingAs($user);
+        Http::fake([
+            '8.8.8.8/v1/models' => Http::response(['data' => [['id' => 'demo-model']]]),
+            '8.8.8.8/v1/chat/completions' => Http::sequence()
+                ->push(['choices' => [['finish_reason' => 'tool_calls', 'message' => ['role' => 'assistant', 'content' => null, 'tool_calls' => [
+                    ['id' => 'call_1', 'type' => 'function', 'function' => ['name' => 'list_apps', 'arguments' => '{}']],
+                ]]]]])
+                ->push(['choices' => [['finish_reason' => 'stop', 'message' => ['role' => 'assistant', 'content' => 'You have the Procurement app.']]]]),
+        ]);
+
+        $this->putJson('/api/user/ai', ['provider' => 'openai_compatible', 'base_url' => 'https://8.8.8.8/v1/', 'api_key' => 'sk-demo-5678', 'model' => 'demo-model'])
+            ->assertOk()->assertJsonPath('uses.provider', 'openai_compatible')->assertJsonPath('mine.base_url', 'https://8.8.8.8/v1');
+
+        $this->postJson('/api/assistant/chat', ['messages' => [['role' => 'user', 'content' => 'Which apps do I have?']]])
+            ->assertOk()->assertJsonPath('reply', 'You have the Procurement app.');
+
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/chat/completions') && $r['model'] === 'demo-model'
+            && $r['messages'][0]['role'] === 'system' && $r['tools'][0]['type'] === 'function' && $r->hasHeader('Authorization', 'Bearer sk-demo-5678'));
+        // The tool's result went back with the call's id.
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/chat/completions') && count($r['messages']) === 4
+            && $r['messages'][3]['role'] === 'tool' && $r['messages'][3]['tool_call_id'] === 'call_1' && str_contains($r['messages'][3]['content'], 'Procurement'));
+    }
+
+    public function test_an_openai_compatible_server_that_refuses_the_key_says_where_to_fix_it(): void
+    {
+        $user = User::factory()->create();
+        UserIntegration::create(['user_id' => $user->id, 'provider' => 'openai_compatible', 'settings' => ['base_url' => 'https://8.8.8.8/v1', 'model' => 'm'], 'secrets' => ['api_key' => 'sk-old']]);
+        Sanctum::actingAs($user);
+        Http::fake(['8.8.8.8/*' => Http::response(['error' => ['message' => 'Incorrect API key provided']], 401)]);
+
+        $this->postJson('/api/assistant/chat', ['messages' => [['role' => 'user', 'content' => 'Hi']]])
+            ->assertStatus(503)->assertJsonPath('message', 'The AI refused your API key. Change it under Profile → AI assistant.');
+        $this->assertSame('AI: Incorrect API key provided', UserIntegration::first()->last_error);
+    }
+
+    public function test_a_personal_ai_server_must_be_public_https(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+        Http::fake();
+
+        foreach (['http://8.8.8.8/v1', 'https://127.0.0.1:11434/v1', 'https://10.0.0.5/v1', 'https://169.254.169.254/v1'] as $address) {
+            $this->putJson('/api/user/ai', ['provider' => 'openai_compatible', 'base_url' => $address, 'api_key' => 'x', 'model' => 'm'])
+                ->assertUnprocessable()->assertJsonValidationErrors('base_url');
+        }
+        Http::assertNothingSent();
     }
 
     public function test_chat_needs_the_users_message_last(): void

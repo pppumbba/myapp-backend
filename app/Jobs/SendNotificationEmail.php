@@ -7,6 +7,8 @@ use App\Mail\NotificationMail;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Support\CustomerSchema;
+use App\Support\Integrations\EmailProvider;
+use App\Support\Integrations\Integrations;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Mail;
@@ -15,7 +17,8 @@ use Throwable;
 
 /**
  * Emails notifications that Notifier queued for email (email_status 'queued'), one mail per
- * person, and marks each sent or failed. A row that is no longer queued is skipped, so a job
+ * person, and marks each sent or failed. They go out through the company's own email integration
+ * (from its address) when it has one switched on, else through the platform's mailer. A row that is no longer queued is skipped, so a job
  * run twice doesn't mail twice.
  */
 class SendNotificationEmail implements ShouldQueue
@@ -41,6 +44,9 @@ class SendNotificationEmail implements ShouldQueue
     {
         $rows = UserNotification::whereIn('id', $this->ids)->where('email_status', 'queued')->get();
         $users = User::whereIn('id', $rows->pluck('user_id')->unique())->get()->keyBy('id');
+        $via = Integrations::active('email');
+        $provider = $via?->provider();
+        $own = $via && $provider instanceof EmailProvider;
 
         foreach ($rows as $row) {
             $user = $users->get($row->user_id);
@@ -48,7 +54,15 @@ class SendNotificationEmail implements ShouldQueue
                 if (! $user?->email) {
                     throw new \RuntimeException('This person has no email address.');
                 }
-                Mail::to($user->email)->locale($user->locale ?: config('app.locale'))->send(new NotificationMail($row));
+                $mail = (new NotificationMail($row))->locale($user->locale ?: config('app.locale'));
+                if ($own) {
+                    $via->track(function () use ($provider, $via, $mail, $user) {
+                        $from = $provider->from($via);
+                        $provider->mailer($via)->to($user->email)->send($mail->from($from->address, $from->name));
+                    });
+                } else {
+                    Mail::to($user->email)->send($mail);
+                }
                 $row->forceFill(['email_status' => 'sent', 'email_error' => null, 'emailed_at' => now()])->save();
             } catch (Throwable $e) {
                 report($e);

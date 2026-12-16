@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\AppImageController;
 use App\Http\Controllers\Api\V1\AssistantController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\AvatarController;
+use App\Http\Controllers\Api\V1\BankController;
 use App\Http\Controllers\Api\V1\BatchController;
 use App\Http\Controllers\Api\V1\ChartController;
 use App\Http\Controllers\Api\V1\ChatController;
@@ -21,6 +22,7 @@ use App\Http\Controllers\Api\V1\GridWidgetViewController;
 use App\Http\Controllers\Api\V1\Integration\RecordController as IntegrationRecordController;
 use App\Http\Controllers\Api\V1\Integration\ResourceController as IntegrationResourceController;
 use App\Http\Controllers\Api\V1\Integration\WebhookController as IntegrationWebhookController;
+use App\Http\Controllers\Api\V1\IntegrationsController;
 use App\Http\Controllers\Api\V1\LanguageController;
 use App\Http\Controllers\Api\V1\Market\BidController;
 use App\Http\Controllers\Api\V1\Market\CategoryController;
@@ -49,6 +51,7 @@ use App\Http\Controllers\Api\V1\MetaTypeController;
 use App\Http\Controllers\Api\V1\MetaUsageController;
 use App\Http\Controllers\Api\V1\MetaVersionController;
 use App\Http\Controllers\Api\V1\MobileController;
+use App\Http\Controllers\Api\V1\MyAiKeyController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\NotificationRuleController;
 use App\Http\Controllers\Api\V1\PageController;
@@ -60,12 +63,14 @@ use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\PublicSiteController;
 use App\Http\Controllers\Api\V1\QueryDesignController;
 use App\Http\Controllers\Api\V1\RecordLogController;
+use App\Http\Controllers\Api\V1\RecordPaymentsController;
 use App\Http\Controllers\Api\V1\RoleController;
 use App\Http\Controllers\Api\V1\RoleWorkspaceController;
 use App\Http\Controllers\Api\V1\ScheduleController;
 use App\Http\Controllers\Api\V1\ScreenController;
 use App\Http\Controllers\Api\V1\ScriptRunController;
 use App\Http\Controllers\Api\V1\SessionValueController;
+use App\Http\Controllers\Api\V1\SheetSyncsController;
 use App\Http\Controllers\Api\V1\SiteController;
 use App\Http\Controllers\Api\V1\SiteDeskController;
 use App\Http\Controllers\Api\V1\StageQueryController;
@@ -99,6 +104,8 @@ Route::get('/avatars/{file}', [AvatarController::class, 'show'])->middleware('th
 Route::get('/app-images/{file}', [AppImageController::class, 'show'])->middleware('throttle:300,1');
 
 // The payment provider tells us an invoice changed; we ask the provider again rather than trust it.
+// A payment gateway's call that a record form's invoice was paid; it names the company by its code (RecordPaymentsController).
+Route::match(['get', 'post'], '/payments/callback/{customer}/{token}', [RecordPaymentsController::class, 'callback'])->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:60,1');
 Route::match(['get', 'post'], '/market/payments/{payment}/callback', [PaymentController::class, 'callback'])->whereNumber('payment')->middleware('throttle:60,1');
 
 // Signed in, inside a customer or not yet: the profile and leaving.
@@ -227,6 +234,34 @@ Route::middleware(['auth:sanctum', 'customer'])->group(function () {
     Route::post('/chats/{chat}/typing', [ChatController::class, 'typing'])->whereNumber('chat');
     Route::post('/chats/{chat}/members', [ChatController::class, 'addMembers'])->whereNumber('chat');
     Route::delete('/chats/{chat}/members/me', [ChatController::class, 'leave'])->whereNumber('chat');
+    // A company's integrations with outside services (admins only).
+    Route::get('/integrations', [IntegrationsController::class, 'index']);
+    Route::get('/integrations/chats', [IntegrationsController::class, 'chats']);
+    // Payments on record forms (RecordPaymentsController).
+    Route::get('/integrations/payments', [RecordPaymentsController::class, 'gateways']);
+    Route::post('/metas/{meta}/records/{id}/payment', [RecordPaymentsController::class, 'open'])->whereNumber('meta')->middleware('throttle:20,1');
+    Route::get('/payment-requests/{id}', [RecordPaymentsController::class, 'show'])->whereNumber('id');
+    Route::post('/payment-requests/{id}/cancel', [RecordPaymentsController::class, 'cancel'])->whereNumber('id');
+    // Bank statements and payment matching (admins).
+    Route::get('/bank', [BankController::class, 'index']);
+    Route::get('/bank/transactions', [BankController::class, 'transactions']);
+    Route::post('/bank/read', [BankController::class, 'read'])->middleware('throttle:6,1');
+    Route::post('/bank/integrations/{integration}/accounts', [BankController::class, 'refreshAccounts'])->whereNumber('integration');
+    Route::put('/bank/accounts/{id}', [BankController::class, 'updateAccount'])->whereNumber('id');
+    Route::delete('/bank/accounts/{id}', [BankController::class, 'destroyAccount'])->whereNumber('id');
+    Route::post('/bank/import/preview', [BankController::class, 'importPreview'])->middleware('throttle:30,1');
+    Route::post('/bank/import', [BankController::class, 'import'])->middleware('throttle:10,1');
+    Route::get('/bank/columns', [BankController::class, 'columns']);
+    Route::post('/bank/rules', [BankController::class, 'storeRule']);
+    Route::put('/bank/rules/{id}', [BankController::class, 'updateRule'])->whereNumber('id');
+    Route::delete('/bank/rules/{id}', [BankController::class, 'destroyRule'])->whereNumber('id');
+    Route::get('/bank/transactions/{id}/candidates', [BankController::class, 'candidates'])->whereNumber('id');
+    Route::post('/bank/transactions/{id}/match', [BankController::class, 'match'])->whereNumber('id');
+    Route::post('/bank/transactions/{id}/unmatch', [BankController::class, 'unmatch'])->whereNumber('id');
+    Route::post('/integrations', [IntegrationsController::class, 'store']);
+    Route::put('/integrations/{integration}', [IntegrationsController::class, 'update'])->whereNumber('integration');
+    Route::delete('/integrations/{integration}', [IntegrationsController::class, 'destroy'])->whereNumber('integration');
+    Route::post('/integrations/{integration}/test', [IntegrationsController::class, 'test'])->whereNumber('integration');
     Route::put('/user/locale', [LanguageController::class, 'mine']);
     Route::get('/languages', [LanguageController::class, 'index']);
     Route::post('/languages', [LanguageController::class, 'store']);
@@ -341,6 +376,11 @@ Route::middleware(['auth:sanctum', 'customer'])->group(function () {
 
     // Excel: any data meta's records as a file, and excel_import metas loading files into a table.
     Route::get('/metas/{meta}/export', [MetaDataController::class, 'export']);
+    Route::get('/metas/{meta}/sheet-syncs', [SheetSyncsController::class, 'index']);
+    Route::post('/metas/{meta}/sheet-syncs', [SheetSyncsController::class, 'store']);
+    Route::put('/metas/{meta}/sheet-syncs/{sync}', [SheetSyncsController::class, 'update'])->whereNumber('sync');
+    Route::delete('/metas/{meta}/sheet-syncs/{sync}', [SheetSyncsController::class, 'destroy'])->whereNumber('sync');
+    Route::post('/metas/{meta}/sheet-syncs/{sync}/run', [SheetSyncsController::class, 'run'])->whereNumber('sync');
     Route::get('/metas/{meta}/import/template', [ExcelImportController::class, 'template']);
     Route::post('/metas/{meta}/import', [ExcelImportController::class, 'store']);
 
@@ -479,6 +519,10 @@ Route::prefix('v1')->name('v1.')->middleware(['auth:sanctum', 'api.client', 'cus
  */
 $publicRoutes = function () {
     Route::get('/user/access', [AccessController::class, 'show']);
+    // Their own AI key for the assistant (used before the company's).
+    Route::get('/user/ai', [MyAiKeyController::class, 'show']);
+    Route::put('/user/ai', [MyAiKeyController::class, 'update'])->middleware('throttle:10,1');
+    Route::delete('/user/ai', [MyAiKeyController::class, 'destroy']);
     // A website's published page, by its domain or code (PublicSiteController).
     Route::get('/site', [PublicSiteController::class, 'show']);
     Route::get('/metas/{meta}', [MetaController::class, 'show'])->whereNumber('meta');

@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Http\Controllers\Api\V1\MetaDataController;
 use App\Jobs\SendNotificationEmail;
+use App\Mail\NotificationMail;
 use App\Models\Meta;
 use App\Models\MetaNotificationMap;
 use App\Models\MetaParam;
@@ -134,6 +135,10 @@ class Notifier
             UserNotification::insert($chunk->all());
         }
         Realtime::notified($rows->pluck('user_id'));
+        // Also into a Telegram or Slack chat, once per firing (not on a test, which is for the tester only).
+        if ($only === null && ($post = self::posts($rule))) {
+            ChatPosts::queue(self::chatText($message), $post['integration_id'], $post['chat'], 'notification:'.$rule->id, self::sourceTable($rule), $id);
+        }
 
         if ($email && $rows->isNotEmpty()) {
             // The rows just written: queued for this rule at this moment, for these people.
@@ -145,6 +150,25 @@ class Notifier
         }
 
         return $rows->count();
+    }
+
+    /**
+     * Where the rule also posts (json_config.post): a chat integration and, optionally, the chat in it.
+     *
+     * @return array{integration_id: int, chat: ?string}|null
+     */
+    public static function posts(Meta $rule): ?array
+    {
+        $post = $rule->json_config['post'] ?? null;
+        $integration = is_array($post) ? (int) ($post['integration_id'] ?? 0) : 0;
+
+        return $integration > 0 ? ['integration_id' => $integration, 'chat' => is_string($post['chat'] ?? null) && trim($post['chat']) !== '' ? trim($post['chat']) : null] : null;
+    }
+
+    /** A notification as one chat message: its title, its message and where it links, a line each. */
+    private static function chatText(array $message): string
+    {
+        return collect([$message['title'], $message['body'], NotificationMail::url($message['link'])])->filter(fn ($line) => $line !== null && trim((string) $line) !== '')->implode("\n");
     }
 
     /** Whether the rule also goes out by email (json_config.email). */
