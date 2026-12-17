@@ -228,6 +228,57 @@ class StructureTest extends TestCase
         $this->assertSame(['w' => 12, 'h' => 3], $placed->json_config);
     }
 
+    public function test_an_app_makes_a_new_map_with_its_fields_and_buttons(): void
+    {
+        Sanctum::actingAs(User::factory()->admin()->create());
+        $app = $this->newMeta('app', 'shop_app');
+
+        $res = $this->putJson("/api/metas/{$app->id}/app", [
+            'items' => [['field_path' => 'shops', 'label_name' => 'Shops', 'ref_key' => 'm']],
+            'metas' => [
+                ['key' => 'm', 'type' => 'map', 'name' => 'Shops', 'table_name' => 'shops', 'items' => [
+                    ['field_path' => 'name', 'is_label' => true],
+                    ['field_path' => 'location', 'data_type' => 'map'],
+                ], 'actions' => [['action' => 'add', 'label' => 'Add', 'form_key' => 'f']]],
+                ['key' => 'f', 'type' => 'form', 'name' => 'Shop', 'table_name' => 'shops', 'items' => [['field_path' => 'location', 'data_type' => 'map']]],
+            ],
+        ])->assertOk()->json();
+
+        $map = Meta::findOrFail($res['items'][0]['ref_meta_id']);
+        $this->assertSame('map', $map->type->code);
+        $this->assertSame(['name', 'location'], MetaParam::where('main_meta_id', $map->id)->orderBy('order_number')->pluck('field_path')->all());
+        $this->assertSame([Meta::where('name', 'Shop')->value('id')], MetaAction::where('grid_meta_id', $map->id)->pluck('form_meta_id')->all());
+    }
+
+    public function test_an_app_makes_a_new_calendar_and_gantt_with_their_buttons(): void
+    {
+        Sanctum::actingAs(User::factory()->admin()->create());
+        $app = $this->newMeta('app', 'shop_app');
+        $form = $this->newMeta('form', 'task_form');
+
+        $res = $this->putJson("/api/metas/{$app->id}/app", [
+            'items' => [
+                ['field_path' => 'bookings', 'label_name' => 'Bookings', 'ref_key' => 'c'],
+                ['field_path' => 'plan', 'label_name' => 'Plan', 'ref_key' => 'g'],
+            ],
+            'metas' => [
+                ['key' => 'c', 'type' => 'calendar', 'name' => 'Bookings', 'table_name' => 'bookings', 'items' => [
+                    ['field_path' => 'name'], ['field_path' => 'starts_at', 'data_type' => 'datetime'],
+                ], 'actions' => [['action' => 'add', 'label' => 'Add', 'form_meta_id' => $form->id]]],
+                ['key' => 'g', 'type' => 'gantt', 'name' => 'Plan', 'table_name' => 'tasks', 'items' => [
+                    ['field_path' => 'name'], ['field_path' => 'start_date', 'data_type' => 'date'], ['field_path' => 'end_date', 'data_type' => 'date'],
+                ], 'actions' => [['action' => 'edit', 'label' => 'Edit', 'form_meta_id' => $form->id, 'needs_row' => true]]],
+            ],
+        ])->assertOk()->json();
+
+        $calendar = Meta::findOrFail($res['items'][0]['ref_meta_id']);
+        $gantt = Meta::findOrFail($res['items'][1]['ref_meta_id']);
+        $this->assertSame(['calendar', 'gantt'], [$calendar->type->code, $gantt->type->code]);
+        $this->assertSame(['name', 'starts_at'], MetaParam::where('main_meta_id', $calendar->id)->orderBy('order_number')->pluck('field_path')->all());
+        $this->assertSame(['add'], MetaAction::where('grid_meta_id', $calendar->id)->pluck('action')->all());
+        $this->assertSame(['edit'], MetaAction::where('grid_meta_id', $gantt->id)->pluck('action')->all());
+    }
+
     public function test_a_bad_app_save_changes_nothing(): void
     {
         Sanctum::actingAs(User::factory()->admin()->create());

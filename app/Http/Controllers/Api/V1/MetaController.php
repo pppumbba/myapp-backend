@@ -9,6 +9,7 @@ use App\Support\Access;
 use App\Support\Builders;
 use App\Support\MetaSettings;
 use App\Support\MetaVersions;
+use App\Support\StarterFields;
 use App\Support\Translations;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -63,16 +64,24 @@ class MetaController extends Controller
 
         $tagIds = $this->tagIds($data);
 
-        $meta = DB::transaction(function () use ($data, $tagIds) {
+        $started = false;
+        $meta = DB::transaction(function () use ($data, $tagIds, &$started) {
             $meta = Meta::create($data);
             if ($tagIds !== null) {
                 $meta->tags()->sync($tagIds);
             }
+            // A new calendar, gantt or map starts with the fields that place its records.
+            $started = StarterFields::add($meta);
 
             return $meta;
         });
+        // …and their table, when it isn't there yet (made outside the transaction: MySQL ends one on it).
+        $madeTable = $started ? StarterFields::makeTable($meta) : null;
 
-        return response()->json($meta->load(['type', 'refMeta', 'widget', 'tags'])->makeVisible(self::SECRET_COLUMNS), 201);
+        return response()->json([
+            ...$meta->load(['type', 'refMeta', 'widget', 'tags'])->makeVisible(self::SECRET_COLUMNS)->toArray(),
+            'made_table' => $madeTable,
+        ], 201);
     }
 
     /** GET /metas/{meta} */

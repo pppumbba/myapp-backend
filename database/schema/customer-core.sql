@@ -1305,6 +1305,8 @@ INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `descr
 -- @@
 INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('689', NULL, 'widget_def', 'Widget settings', '1', 'A library widget\'s settings, one param each.')
 -- @@
+INSERT INTO `meta_types` (`id`, `parent_id`, `code`, `name`, `is_active`, `description`) VALUES ('690', NULL, 'map', 'Map', '1', 'Records shown as pins on a map.')
+-- @@
 INSERT INTO `languages` (`id`, `code`, `name`, `is_source`, `is_default`, `is_active`, `order_number`, `created_at`, `updated_at`) VALUES ('1', 'en', 'English', '1', '1', '1', '1', '2026-10-25 16:26:50', '2026-10-27 07:15:05')
 -- @@
 INSERT INTO `widgets` (`id`, `code`, `name`, `category`, `renderer`, `template_meta_id`, `icon`, `description`, `is_active`, `order_number`, `created_at`, `updated_at`) VALUES ('1', 'section', 'Section', 'Layout', 'section', NULL, 'layout', 'A box that holds other widgets, with an optional title and background.', '1', '1', '2026-10-20 15:19:18', '2026-10-20 15:19:18')
@@ -1726,5 +1728,7 @@ INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_16_000012_creat
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_17_000000_create_integrations_app', 1)
 -- @@
 INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_17_000001_create_design_imports_table', 1)
+-- @@
+INSERT INTO `migrations` (`migration`, `batch`) VALUES ('2026_12_17_000002_create_map_meta_type', 1)
 -- @@
 SET FOREIGN_KEY_CHECKS = 1

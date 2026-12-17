@@ -18,6 +18,9 @@ class ParamRules
     /** Columns the database fills in itself; forms and imports never write them. */
     public const MANAGED_COLUMNS = ['id', 'created_at', 'updated_at'];
 
+    /** A map param's value: "latitude,longitude", latitude -90…90 and longitude -180…180. */
+    public const COORDINATES = '/^-?(90(\.0+)?|[1-8]?\d(\.\d+)?)\s*,\s*-?(180(\.0+)?|(1[0-7]\d|[1-9]?\d)(\.\d+)?)$/';
+
     /**
      * Lines use a prefix like "lines.*."; unique isn't checked there, since each line would
      * need its own exception. $id is the record being changed: it keeps its own unique
@@ -58,6 +61,9 @@ class ParamRules
                     break;
                 case 'time':
                     $rule[] = 'regex:/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/';
+                    break;
+                case 'map':
+                    $rule[] = 'regex:'.self::COORDINATES;
                     break;
                 case 'text':
                     $rule[] = 'string';

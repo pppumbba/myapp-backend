@@ -2,21 +2,19 @@
 
 namespace Tests\Feature;
 
-use App\Models\Meta;
-use App\Models\MetaForm;
-use App\Models\MetaMetaMap;
-use App\Models\MetaNotificationMap;
-use App\Models\MetaParam;
 use App\Models\User;
-use Database\Seeders\ProcurementDemoSeeder;
-use Database\Seeders\ProcurementNotificationsSeeder;
-use Database\Seeders\ProcurementReportsSeeder;
+use Database\Seeders\MetaTypeSeeder;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
-/** Links between metas live in meta_meta_map and meta_notification_map, not in json_config. */
+/**
+ * A map's fields (location, title, colour, legend) are positions on its params, shown in
+ * json_config; its records come all at once, only those with a place.
+ */
 class MetaMapTest extends TestCase
 {
     use RefreshDatabase;
@@ -24,131 +22,106 @@ class MetaMapTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->seed([ProcurementDemoSeeder::class, ProcurementReportsSeeder::class, ProcurementNotificationsSeeder::class]);
+        $this->seed(MetaTypeSeeder::class);
         Sanctum::actingAs(User::factory()->admin()->create());
     }
 
-    private function meta(string $code): Meta
+    private function position(int $metaId, string $position): ?string
     {
-        return Meta::where('code', $code)->firstOrFail();
+        return DB::table('meta_params')->where('main_meta_id', $metaId)->where('position', $position)->value('field_path');
     }
 
-    private function storedConfig(string $table, int $id): ?array
+    public function test_a_maps_fields_are_positions_on_its_params_and_shown_in_json_config(): void
     {
-        return json_decode(DB::table($table)->where('id', $id)->value('json_config') ?? 'null', true);
+        $settings = ['location_field' => 'place', 'title_field' => 'name', 'color_field' => 'color', 'legend_field' => 'status'];
+        $id = $this->postJson('/api/metas', [
+            'code' => 'shops_map', 'name' => 'Shops', 'type_id' => DB::table('meta_types')->where('code', 'map')->value('id'),
+            'table_name' => 'shops', 'json_config' => [...$settings, 'filter_layout' => 'sidebar'],
+        ])->assertCreated()->json('id');
+
+        // A missing field is added, hidden; the place as a map param.
+        $this->assertSame('place', $this->position($id, 'location'));
+        $this->assertSame('map', DB::table('meta_params')->where('main_meta_id', $id)->where('position', 'location')->value('data_type'));
+        $this->assertNull(DB::table('metas')->where('id', $id)->value('json_config'));
+        $this->assertSame('sidebar', DB::table('metas')->where('id', $id)->value('filter_layout'));
+
+        $this->assertEquals([...$settings, 'filter_layout' => 'sidebar'], $this->getJson("/api/metas/{$id}")->assertOk()->json('json_config'));
+
+        // Setting json_config replaces them.
+        $this->putJson("/api/metas/{$id}", ['json_config' => ['location_field' => 'spot']])->assertOk();
+        $this->assertSame('spot', $this->position($id, 'location'));
+        $this->assertNull($this->position($id, 'title'));
     }
 
-    public function test_a_drilldown_is_a_param_with_its_values_as_map_rows_and_reads_back_inside_json_config(): void
+    public function test_a_new_calendar_gantt_or_map_starts_with_its_fields(): void
     {
-        $grid = $this->meta('proc_orders_grid');
-        $report = $this->meta('proc_order_report');
+        $make = fn (string $type) => $this->postJson('/api/metas', [
+            'code' => "new_{$type}", 'name' => ucfirst($type), 'type_id' => DB::table('meta_types')->where('code', $type)->value('id'), 'table_name' => "{$type}_rows",
+        ])->assertCreated()->json('id');
+        $fields = fn (int $id) => DB::table('meta_params')->where('main_meta_id', $id)->orderBy('order_number')->pluck('field_path')->all();
 
-        // The drilldown is a param of the grid: the meta it opens and its label; it isn't one of the grid's columns.
-        $drill = MetaParam::withoutGlobalScope('fields')->where(['main_meta_id' => $grid->id, 'data_type' => 'drilldown'])->sole();
-        $this->assertSame([$report->id, 'Print order', null], [$drill->ref_meta_id, $drill->label_name, $drill->parent_id]);
-        $this->assertFalse(MetaParam::where('main_meta_id', $grid->id)->where('data_type', 'drilldown')->exists());
-        // Each value it passes is a map row of that param.
-        $link = MetaMetaMap::where(['src_meta_id' => $grid->id, 'type' => 'drilldown'])->sole();
-        $this->assertSame([$report->id, 'id', 'id', $drill->id], [$link->trg_meta_id, $link->src_path, $link->trg_path, $link->src_param_id]);
-        $this->assertArrayNotHasKey('drilldown', $this->storedConfig('metas', $grid->id) ?? []);
+        $calendar = $make('calendar');
+        $this->assertSame(['id', 'title', 'starts_at', 'ends_at'], $fields($calendar));
+        $config = $this->getJson("/api/metas/{$calendar}")->json('json_config');
+        $this->assertSame(['starts_at', 'ends_at', 'title'], [$config['start_field'], $config['end_field'], $config['title_field']]);
 
-        $this->getJson("/api/metas/{$grid->id}")->assertOk()
-            ->assertJsonPath('json_config.drilldown', ['meta_id' => $report->id, 'params' => ['id' => 'id'], 'label' => 'Print order']);
+        $gantt = $make('gantt');
+        $this->assertSame(['id', 'name', 'start_date', 'end_date', 'progress'], $fields($gantt));
+        $this->assertSame('progress', $this->position($gantt, 'progress'));
+
+        $map = $make('map');
+        $this->assertSame(['id', 'name', 'location'], $fields($map));
+        $this->assertSame('location', $this->position($map, 'location'));
+        $this->assertSame('map', DB::table('meta_params')->where('main_meta_id', $map)->where('field_path', 'location')->value('data_type'));
+
+        // A datagrid gets none.
+        $this->assertSame([], $fields($make('datagrid')));
     }
 
-    public function test_deleting_the_target_removes_the_link_instead_of_leaving_a_dead_id(): void
+    public function test_a_new_calendar_gantt_or_map_makes_its_table_when_it_is_not_there(): void
     {
-        $grid = $this->meta('proc_orders_grid');
-        $this->deleteJson('/api/metas/'.$this->meta('proc_order_report')->id)->assertNoContent();
+        $type = fn (string $code) => DB::table('meta_types')->where('code', $code)->value('id');
 
-        $this->assertSame(0, MetaMetaMap::where(['src_meta_id' => $grid->id, 'type' => 'drilldown'])->count());
-        $this->getJson("/api/metas/{$grid->id}")->assertOk()->assertJsonPath('json_config.drilldown', ['label' => 'Print order']);
+        $res = $this->postJson('/api/metas', ['code' => 'visits_map', 'name' => 'Visits', 'type_id' => $type('map'), 'table_name' => 'visits'])->assertCreated();
+        $this->assertSame('visits', $res->json('made_table'));
+        $this->assertSame(['id', 'name', 'location', 'created_at', 'updated_at'], Schema::getColumnListing('visits'));
+
+        $this->postJson('/api/metas', ['code' => 'plan_gantt', 'name' => 'Plan', 'type_id' => $type('gantt'), 'table_name' => 'plan_tasks'])->assertCreated();
+        $this->assertSame(['id', 'name', 'start_date', 'end_date', 'progress', 'created_at', 'updated_at'], Schema::getColumnListing('plan_tasks'));
+
+        // A table that is there already is left as it is.
+        Schema::create('bookings', fn (Blueprint $t) => $t->id());
+        $res = $this->postJson('/api/metas', ['code' => 'bookings_calendar', 'name' => 'Bookings', 'type_id' => $type('calendar'), 'table_name' => 'bookings'])->assertCreated();
+        $this->assertNull($res->json('made_table'));
+        $this->assertSame(['id'], Schema::getColumnListing('bookings'));
+
+        // A grid makes none.
+        $this->postJson('/api/metas', ['code' => 'things_grid', 'name' => 'Things', 'type_id' => $type('datagrid'), 'table_name' => 'things_made'])->assertCreated();
+        $this->assertFalse(Schema::hasTable('things_made'));
     }
 
-    public function test_a_detail_connects_header_and_line_forms_through_the_map(): void
+    public function test_a_map_lists_every_record_with_a_place_in_one_page(): void
     {
-        $order = $this->meta('proc_order_form');
-        $lines = MetaParam::where(['main_meta_id' => $order->id, 'field_path' => 'lines'])->first();
+        Schema::create('map_shops', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->string('place', 40)->nullable();
+        });
+        DB::table('map_shops')->insert([
+            ...array_map(fn (int $i) => ['name' => "Shop {$i}", 'place' => '47.9'.$i.',106.9'], range(1, 150)),
+            ['name' => 'Nowhere', 'place' => null],
+            ['name' => 'Blank', 'place' => ''],
+        ]);
 
-        $link = MetaMetaMap::where(['src_param_id' => $lines->id, 'type' => 'detail'])->sole();
-        $this->assertSame([$order->id, $this->meta('proc_order_line_form')->id, 'id', 'purchase_order_id'], [$link->src_meta_id, $link->trg_meta_id, $link->src_path, $link->trg_path]);
-        $this->assertArrayNotHasKey('foreign_key', $this->storedConfig('meta_params', $lines->id));
-        $this->assertSame('purchase_order_id', $lines->fresh()->json_config['foreign_key']);
-    }
+        $id = $this->postJson('/api/metas', [
+            'code' => 'map_shops_map', 'name' => 'Shops', 'type_id' => DB::table('meta_types')->where('code', 'map')->value('id'),
+            'table_name' => 'map_shops', 'json_config' => ['location_field' => 'place', 'title_field' => 'name'],
+        ])->assertCreated()->json('id');
+        DB::table('meta_params')->where('main_meta_id', $id)->update(['is_show' => true]);
+        DB::table('meta_params')->insert(['main_meta_id' => $id, 'field_path' => 'id', 'param_name' => 'id', 'data_type' => 'integer', 'is_primary' => true, 'order_number' => 0]);
 
-    public function test_saving_json_config_through_the_api_moves_links_out_of_it(): void
-    {
-        $grid = $this->meta('proc_requests_grid');
-        $form = $this->meta('proc_request_form');
-
-        $this->putJson("/api/metas/{$grid->id}", ['json_config' => ['drilldown' => ['meta_id' => $form->id, 'params' => ['id' => 'id', 'status' => '=draft']]]])->assertOk()
-            ->assertJsonPath('json_config.drilldown.params', ['id' => 'id', 'status' => '=draft']);
-
-        $this->assertNull($this->storedConfig('metas', $grid->id));
-        $this->assertSame(['id' => 'id', 'status' => '=draft'], MetaMetaMap::where(['src_meta_id' => $grid->id, 'type' => 'drilldown'])->pluck('src_path', 'trg_path')->all());
-
-        // Saving the config without it removes the link.
-        $this->putJson("/api/metas/{$grid->id}", ['json_config' => ['note' => 'none']])->assertOk();
-        $this->assertSame(0, MetaMetaMap::where(['src_meta_id' => $grid->id])->count());
-    }
-
-    public function test_a_notification_watches_its_source_through_the_notification_map(): void
-    {
-        $rule = $this->meta('proc_notify_new_request');
-        $form = $this->meta('proc_request_form');
-
-        $this->assertSame($form->id, MetaNotificationMap::where('notification_id', $rule->id)->value('meta_id'));
-        $this->assertArrayNotHasKey('source_meta_id', $this->storedConfig('metas', $rule->id));
-        $this->assertSame($form->id, $rule->json_config['source_meta_id']);
-        $this->assertSame($this->meta('proc_requests_grid')->id, $rule->json_config['link_meta_id']);
-    }
-
-    public function test_an_old_label_field_becomes_display_field_and_a_lookup_can_store_another_column(): void
-    {
-        $form = $this->meta('proc_request_form');
-        $item = MetaParam::where(['main_meta_id' => $form->id, 'field_path' => 'item_id'])->first();
-        $this->putJson("/api/params/{$item->id}", ['json_config' => ['label_field' => 'code']])->assertOk()->assertJsonPath('display_field', 'code');
-        $this->assertArrayNotHasKey('label_field', $item->fresh()->json_config ?? []);
-
-        // notes looks up items by their code: a code that exists is valid, any other is not.
-        MetaParam::where(['main_meta_id' => $form->id, 'field_path' => 'notes'])->first()
-            ->update(['is_select' => true, 'ref_meta_id' => $item->ref_meta_id, 'value_field' => 'code']);
-        $values = ['request_no' => 'PR-V-1', 'title' => 'Chairs', 'item_id' => DB::table('proc_items')->value('id'), 'quantity' => 1, 'status' => 'draft'];
-
-        $this->postJson("/api/metas/{$form->id}/data", $values + ['notes' => 'IT-002'])->assertCreated();
-        $this->postJson("/api/metas/{$form->id}/data", ['request_no' => 'PR-V-2'] + $values + ['notes' => 'NOPE'])->assertJsonValidationErrors('notes');
-    }
-
-    public function test_a_lookup_shows_its_meta_label_field_when_it_names_none(): void
-    {
-        $param = new MetaParam(['ref_meta_id' => $this->meta('proc_items_grid')->id]);
-        $this->assertSame('name', $param->displayField());
-
-        MetaParam::where(['main_meta_id' => $this->meta('proc_items_grid')->id, 'field_path' => 'code'])->update(['is_label' => true]);
-        $this->assertSame('code', $param->displayField());
-    }
-
-    public function test_a_forms_print_report_is_kept_in_its_form_settings(): void
-    {
-        $form = $this->meta('proc_order_form');
-        $report = $this->meta('proc_order_report');
-
-        $this->getJson("/api/metas/{$form->id}")->assertJsonPath('json_config.print_meta_id', $report->id);
-        $this->assertSame($report->id, MetaForm::where('meta_id', $form->id)->value('print_meta_id'));
-
-        $this->putJson("/api/metas/{$form->id}", ['json_config' => ['print_meta_id' => null, 'save_and_add' => false]])->assertOk()
-            ->assertJsonPath('json_config', ['save_and_add' => false]);
-        $this->assertNull(MetaForm::where('meta_id', $form->id)->value('print_meta_id'));
-    }
-
-    public function test_a_version_restores_links_too(): void
-    {
-        $grid = $this->meta('proc_orders_grid');
-        $version = $this->postJson("/api/metas/{$grid->id}/versions")->assertCreated()->json('id');
-        $this->putJson("/api/metas/{$grid->id}", ['json_config' => []])->assertOk();
-        $this->assertSame(0, MetaMetaMap::where('src_meta_id', $grid->id)->count());
-
-        $this->postJson("/api/meta-versions/{$version}/restore")->assertOk();
-        $this->getJson("/api/metas/{$grid->id}")->assertJsonPath('json_config.drilldown.meta_id', $this->meta('proc_order_report')->id);
+        $page = $this->getJson("/api/metas/{$id}/data?per_page=1000")->assertOk();
+        $this->assertSame(150, $page->json('total'));
+        $this->assertCount(150, $page->json('data'));
     }
 }

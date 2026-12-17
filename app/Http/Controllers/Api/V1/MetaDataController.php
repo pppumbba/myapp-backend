@@ -19,6 +19,7 @@ use App\Support\ExternalService;
 use App\Support\FilterLookups;
 use App\Support\Formula;
 use App\Support\GridReuse;
+use App\Support\MetaSettings;
 use App\Support\NamedSql;
 use App\Support\Notifier;
 use App\Support\ParamRules;
@@ -77,7 +78,7 @@ class MetaDataController extends Controller
     ];
 
     /** Meta types that read records. A report prints one record, with its details' lines. */
-    private const DATA_TYPES = ['datagrid', 'form', 'calendar', 'gantt', 'statement', 'report'];
+    private const DATA_TYPES = ['datagrid', 'form', 'calendar', 'gantt', 'statement', 'report', 'map'];
 
     /** A statement shows every row up to this many; past it, it says to narrow the filters. */
     public const STATEMENT_ROWS = 5000;
@@ -509,6 +510,7 @@ class MetaDataController extends Controller
         }
 
         $this->inRange($query, $meta, $source['columns'], $request->query('from'), $request->query('to'));
+        $this->onMap($query, $meta, $source['columns']);
 
         return [$query, collect()];
     }
@@ -596,7 +598,8 @@ class MetaDataController extends Controller
     private static function maxPerPage(Meta $meta): int
     {
         $config = $meta->json_config ?? [];
-        if (($config['pagination'] ?? true) === false) {
+        // A map shows all its pins at once.
+        if (($config['pagination'] ?? true) === false || MetaSettings::typeCode($meta->type_id) === 'map') {
             return self::NO_PAGES_MAX;
         }
         $sizes = array_intersect((array) ($config['page_sizes'] ?? []), self::PAGE_SIZE_CHOICES);
@@ -1210,6 +1213,16 @@ class MetaDataController extends Controller
                 DB::table($source['table'])->where($source['key'], $id)->update([$total => round($sum, 2)]);
             }
         }
+    }
+
+    /** A map keeps only records that have a place (its location_field filled in). */
+    private function onMap($query, Meta $meta, array $columns): void
+    {
+        $location = $meta->json_config['location_field'] ?? null;
+        if (MetaSettings::typeCode($meta->type_id) !== 'map' || ! is_string($location) || ! in_array($location, $columns, true)) {
+            return;
+        }
+        $query->whereNotNull($location)->where($location, '<>', '');
     }
 
     /** Keeps records overlapping [from, to). One with no end is treated as ending when it starts. */

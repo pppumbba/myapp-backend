@@ -27,7 +27,7 @@ use Throwable;
 class Structure
 {
     /** The kinds of column a structure param can be. */
-    public const TYPES = ['string', 'text', 'integer', 'decimal', 'date', 'datetime', 'time', 'boolean'];
+    public const TYPES = ['string', 'text', 'integer', 'decimal', 'date', 'datetime', 'time', 'map', 'boolean'];
 
     /** Columns every structure table has, made by apply() itself. */
     private const OWN = ['id', 'created_at', 'updated_at'];
@@ -261,7 +261,7 @@ class Structure
     /** "string(100), required, unique". */
     private static function describe(array $spec): string
     {
-        $parts = [$spec['type'] === 'string' ? "string({$spec['length']})" : $spec['type']];
+        $parts = [$spec['type'] === 'string' ? "string({$spec['length']})" : ($spec['type'] === 'map' ? 'map (string(40))' : $spec['type'])];
         if ($spec['required'] ?? false) {
             $parts[] = 'required';
         }
@@ -272,7 +272,8 @@ class Structure
         return implode(', ', $parts);
     }
 
-    private static function column(Blueprint $t, array $spec): ColumnDefinition
+    /** Adds a spec's column to a table being made or changed (StarterFields makes tables with it too). */
+    public static function column(Blueprint $t, array $spec): ColumnDefinition
     {
         $name = $spec['name'];
         $column = match ($spec['type']) {
@@ -281,6 +282,7 @@ class Structure
             'date' => $t->date($name),
             'datetime' => $t->dateTime($name),
             'time' => $t->time($name),
+            'map' => $t->string($name, 40),
             'boolean' => $t->boolean($name),
             'text' => $t->text($name),
             default => $t->string($name, $spec['length'] ?? 255),

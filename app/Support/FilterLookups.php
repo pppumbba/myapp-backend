@@ -17,7 +17,7 @@ use Illuminate\Support\Collection;
 class FilterLookups
 {
     /** Meta types whose params can be filters. */
-    public const TYPES = ['datagrid', 'statement', 'calendar', 'gantt'];
+    public const TYPES = ['datagrid', 'statement', 'calendar', 'gantt', 'map'];
 
     /**
      * For each filter that borrows, the form field it borrows from, by field_path.

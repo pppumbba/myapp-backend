@@ -18,6 +18,7 @@ class MetaTypeSeeder extends Seeder
             ['code' => 'form', 'name' => 'Form', 'description' => 'Fields for creating or editing one record.'],
             ['code' => 'calendar', 'name' => 'Calendar', 'description' => 'Records shown as events on a calendar.'],
             ['code' => 'gantt', 'name' => 'Gantt chart', 'description' => 'Records shown as bars on a timeline, like project tasks.'],
+            ['code' => 'map', 'name' => 'Map', 'description' => 'Records shown as pins on a map.'],
             ['code' => 'tabs', 'name' => 'Tabs', 'description' => 'Several screens grouped under tabs.'],
             ['code' => 'get', 'name' => 'Get', 'description' => 'A query that decides the values a form opens with.'],
             ['code' => 'workflow', 'name' => 'Workflow', 'description' => 'Statuses and the moves between them, for the records of a table.'],

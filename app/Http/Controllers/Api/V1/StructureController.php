@@ -30,7 +30,10 @@ class StructureController extends Controller
     public const TYPES = ['app', 'datagrid', 'form', 'tabs'];
 
     /** The screens an app's studio makes and edits beside its menu. */
-    public const SCREEN_TYPES = ['datagrid', 'form', 'tabs', 'page', 'dashboard'];
+    public const SCREEN_TYPES = ['datagrid', 'form', 'tabs', 'page', 'dashboard', 'map', 'calendar', 'gantt'];
+
+    /** The screens with buttons (meta_actions): a grid, and the map, calendar and gantt built like one. */
+    private const WITH_BUTTONS = ['datagrid', 'map', 'calendar', 'gantt'];
 
     private const MAX_DEPTH = 4;
 
@@ -115,7 +118,7 @@ class StructureController extends Controller
         foreach ($screens as $s) {
             if (! empty($s['id'])) {
                 $screen = Meta::with('type')->find($s['id']);
-                abort_unless($screen && in_array($screen->type?->code, self::SCREEN_TYPES, true), 422, __('":name" is not a datagrid, form, tab set, page or dashboard of this studio.', ['name' => $s['name'] ?? $s['id']]));
+                abort_unless($screen && in_array($screen->type?->code, self::SCREEN_TYPES, true), 422, __('":name" is not a screen of this studio.', ['name' => $s['name'] ?? $s['id']]));
                 abort_if($screen->id === $meta->id, 422, __('An app cannot be one of its own screens.'));
                 Access::requireDesign($user, $screen);
                 $before[] = MetaVersions::snapshot($screen->id);
@@ -155,14 +158,14 @@ class StructureController extends Controller
             foreach ($screens as $s) {
                 $screen = $metas[$s['key']];
                 if ($this->isPage($screen)) {
-                    abort_if(array_key_exists('actions', $s), 422, __('Only a datagrid has buttons.'));
+                    abort_if(array_key_exists('actions', $s), 422, __('Only a datagrid, map, calendar or gantt has buttons.'));
                     PageLayout::save($screen, $s['items'], $user);
 
                     continue;
                 }
                 $this->saveParams($screen, $s['items'], $keys);
                 if (array_key_exists('actions', $s)) {
-                    abort_unless($screen->type()->value('code') === 'datagrid', 422, __('Only a datagrid has buttons.'));
+                    abort_unless(in_array($screen->type()->value('code'), self::WITH_BUTTONS, true), 422, __('Only a datagrid, map, calendar or gantt has buttons.'));
                     $this->saveActions($screen, $s['actions'], $keys);
                 }
             }

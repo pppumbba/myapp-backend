@@ -46,7 +46,7 @@ class MetaSettings
     public const DRILLDOWN_FIELD = '_drilldown';
 
     /** Meta types whose drilldown is read back (the screens that open one). */
-    private const DRILL_TYPES = ['datagrid', 'chart', 'statement', 'gantt', 'calendar'];
+    private const DRILL_TYPES = ['datagrid', 'chart', 'statement', 'gantt', 'calendar', 'map'];
 
     /** What a style rule can make text, kept as a comma list in meta_styles.text_style. */
     private const TEXT_STYLES = ['bold', 'italic', 'underline'];
@@ -117,7 +117,7 @@ class MetaSettings
     public const IMPORT_MODES = ['insert', 'update', 'upsert'];
 
     /** The meta types whose filters sit where metas.filter_layout says: dropdown, panel or sidebar. */
-    public const FILTER_LAYOUT_TYPES = ['datagrid', 'calendar'];
+    public const FILTER_LAYOUT_TYPES = ['datagrid', 'calendar', 'map'];
 
     /** A gantt's json_config keys, each the field_path of the param with that position. */
     public const GANTT_FIELDS = [
@@ -131,6 +131,11 @@ class MetaSettings
         'color_field' => 'color', 'legend_field' => 'legend', 'group_field' => 'group',
     ];
 
+    /** A map's json_config keys, each the field_path of the param with that position. */
+    public const MAP_FIELDS = [
+        'location_field' => 'location', 'title_field' => 'title', 'color_field' => 'color', 'legend_field' => 'legend',
+    ];
+
     /**
      * The json_config keys a meta type keeps as positions on its params.
      *
@@ -141,6 +146,7 @@ class MetaSettings
         return match ($type) {
             'gantt' => self::GANTT_FIELDS,
             'calendar' => self::CALENDAR_FIELDS,
+            'map' => self::MAP_FIELDS,
             default => [],
         };
     }
@@ -216,7 +222,7 @@ class MetaSettings
         }
 
         if ((self::positionFields($type) !== [] || $loaded('positionParams')) && self::hasPositions()) {
-            $keys = array_flip(self::positionFields($type) ?: [...self::GANTT_FIELDS, ...self::CALENDAR_FIELDS]);
+            $keys = array_flip(self::positionFields($type) ?: [...self::GANTT_FIELDS, ...self::CALENDAR_FIELDS, ...self::MAP_FIELDS]);
             foreach ($meta->positionParams as $p) {
                 if (isset($keys[$p->position])) {
                     $config[$keys[$p->position]] = $p->field_path;
@@ -363,7 +369,7 @@ class MetaSettings
                 foreach ($fields as $key => $position) {
                     if ($replace || $has($key)) {
                         self::placeField($metaId, $position, self::text($config[$key] ?? null, 255), match ($position) {
-                            'progress' => 'decimal', 'duration' => 'integer', 'start', 'end' => $type === 'calendar' ? 'datetime' : 'date', default => 'string',
+                            'progress' => 'decimal', 'duration' => 'integer', 'location' => 'map', 'start', 'end' => $type === 'calendar' ? 'datetime' : 'date', default => 'string',
                         });
                     }
                 }
@@ -394,7 +400,7 @@ class MetaSettings
             }
             // A gantt's or calendar's bar colour is its colour field's value itself (red, fe9a00…): no list
             // of them; and its Add and Edit buttons have their own labels, so no item_label.
-            if ($type === 'gantt' || $type === 'calendar') {
+            if (in_array($type, ['gantt', 'calendar', 'map'], true)) {
                 unset($config['colors']);
                 // Until 2026_12_12_000008 has made it its buttons' labels, it waits where it is.
                 if (! Schema::hasColumn('meta_calendars', 'item_label')) {

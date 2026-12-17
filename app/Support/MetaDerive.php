@@ -20,7 +20,7 @@ use Illuminate\Support\Str;
 class MetaDerive
 {
     /** Types a meta reading rows can be made into. */
-    private const FROM_DATA = ['datagrid', 'form', 'calendar', 'gantt', 'chart', 'statement', 'report', 'excel_import', 'matrix', 'query'];
+    private const FROM_DATA = ['datagrid', 'form', 'calendar', 'gantt', 'map', 'chart', 'statement', 'report', 'excel_import', 'matrix', 'query'];
 
     /** Params that aren't plain columns: details, sub-grids, a query's own design rows and the like. */
     private const NOT_COLUMNS = ['detail', 'subgrid', 'signature', 'singlefile', 'multifile', 'document', 'table', 'union', 'where', 'having', 'group', 'condition', 'widget', 'chart'];

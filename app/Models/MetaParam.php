@@ -33,7 +33,7 @@ class MetaParam extends Model
     use HasMetaLinks;
 
     /** What a field is to its meta (position): a gantt's or calendar's start, end, title… One field each per meta. */
-    public const POSITIONS = ['start', 'end', 'title', 'group', 'detail', 'color', 'progress', 'duration', 'legend', 'row', 'column', 'value', 'weight'];
+    public const POSITIONS = ['start', 'end', 'title', 'group', 'detail', 'color', 'progress', 'duration', 'legend', 'row', 'column', 'value', 'weight', 'location'];
 
     /** How a field takes its value when a consolidate button merges records (Consolidate). */
     public const GROUP_TYPES = ['group', 'sum', 'avg', 'min', 'max', 'count', 'concat', 'first', 'last'];
