@@ -2,11 +2,11 @@
 
 namespace App\Support;
 
+use App\Http\Controllers\Api\V1\MetaDataController;
 use App\Models\MetaParam;
 use DateTimeImmutable;
 use DateTimeZone;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
@@ -124,7 +124,7 @@ class Formula
         foreach ($details as $detail) {
             $all[$detail['field']] = array_key_exists($detail['field'], $lines)
                 ? $lines[$detail['field']]
-                : ($id ? DB::table($detail['source']['table'])->where($detail['foreign_key'], $id)->get()->map(fn ($r) => (array) $r)->all() : []);
+                : ($id ? MetaDataController::detailLines($detail)->where($detail['foreign_key'], $id)->get()->map(fn ($r) => (array) $r)->all() : []);
         }
 
         foreach (self::solve($formulas, $vars, $all, null) as $field => $value) {

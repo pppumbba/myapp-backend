@@ -887,7 +887,7 @@ class MetaDataController extends Controller
         $logged = RecordLog::enabled($meta) ? $this->tree($source, $details, $id) : null;
         $deleted = RecordLog::saving(fn () => $this->write(fn () => DB::transaction(function () use ($source, $details, $id, $meta, $logged, $request) {
             foreach ($details as $detail) {
-                $this->deleteLines($detail, DB::table($detail['source']['table'])->where($detail['foreign_key'], $id)->pluck($detail['source']['key'])->all());
+                $this->deleteLines($detail, self::detailLines($detail)->where($detail['foreign_key'], $id)->pluck($detail['source']['key'])->all());
             }
             $deleted = DB::table($source['table'])->where($source['key'], $id)->delete();
             if ($deleted) {
@@ -1067,6 +1067,7 @@ class MetaDataController extends Controller
                     'criteria' => is_string($param->json_config['criteria'] ?? null) ? $param->json_config['criteria'] : null,
                     'source' => $source,
                     'foreign_key' => $fk,
+                    'where' => self::lineWhere($param, $source['table']),
                     'amount' => self::amountColumns($amount, $source['columns']),
                     'total_field' => $param->json_config['total_field'] ?? null,
                     'details' => $this->details($child, $parents),
@@ -1118,12 +1119,49 @@ class MetaDataController extends Controller
         return array_diff($amount, $columns) === [] ? array_values($amount) : null;
     }
 
+    /**
+     * A detail's json_config.where: which of the line table's rows are this detail's, so two
+     * details can keep their lines in one table (e.g. materials {"item_key_id": "!null"} and
+     * products {"item_key_id": null}). Each column maps to null (empty), "!null" (filled) or a
+     * value (equal to it; new lines get it). Stops with 422 for a column the table doesn't have.
+     *
+     * @return array<string, mixed>
+     */
+    private static function lineWhere(MetaParam $param, string $table): array
+    {
+        $where = $param->json_config['where'] ?? [];
+        abort_unless(is_array($where) && ($where === [] || ! array_is_list($where)), 422, __('The detail ":field" has a "where" that is not {column: value}.', ['field' => $param->field_path]));
+        foreach ($where as $column => $value) {
+            abort_unless(is_string($column) && Schema::hasColumn($table, $column) && ($value === null || is_scalar($value)), 422,
+                __('The detail ":field" filters its lines by ":column", which its line table does not have.', ['field' => $param->field_path, 'column' => $column]));
+        }
+
+        return $where;
+    }
+
+    /** The rows of a detail's line table that are its lines (json_config.where), for any parent. */
+    public static function detailLines(array $detail): Builder
+    {
+        $query = DB::table($detail['source']['table']);
+        foreach ($detail['where'] ?? [] as $column => $value) {
+            if ($value === null) {
+                $query->whereNull($column);
+            } elseif ($value === '!null') {
+                $query->whereNotNull($column);
+            } else {
+                $query->where($column, $value);
+            }
+        }
+
+        return $query;
+    }
+
     /** Puts each detail's lines under the row (a one-to-one's record, or null), and each line's own lines under it. */
     private function withDetails(object $row, array $details, int $id): object
     {
         foreach ($details as $detail) {
             $s = $detail['source'];
-            $lines = DB::table($s['table'])->select($s['columns'])->where($detail['foreign_key'], $id)->orderBy($s['key'])->get();
+            $lines = self::detailLines($detail)->select($s['columns'])->where($detail['foreign_key'], $id)->orderBy($s['key'])->get();
             $this->withSubLines($lines, $detail);
             $row->{$detail['field']} = $detail['one'] ? $lines->first() : $lines;
         }
@@ -1139,7 +1177,7 @@ class MetaDataController extends Controller
             $s = $sub['source'];
             $fk = $sub['foreign_key'];
             $ids = $lines->pluck($key)->all();
-            $all = $ids === [] ? collect() : DB::table($s['table'])->select(array_values(array_unique([...$s['columns'], $fk])))
+            $all = $ids === [] ? collect() : self::detailLines($sub)->select(array_values(array_unique([...$s['columns'], $fk])))
                 ->whereIn($fk, $ids)->orderBy($s['key'])->get();
             $this->withSubLines($all, $sub);
             $byParent = $all->groupBy(fn (object $line) => (string) $line->{$fk});
@@ -1162,7 +1200,7 @@ class MetaDataController extends Controller
             return;
         }
         foreach ($detail['details'] as $sub) {
-            $this->deleteLines($sub, DB::table($sub['source']['table'])->whereIn($sub['foreign_key'], $ids)->pluck($sub['source']['key'])->all());
+            $this->deleteLines($sub, self::detailLines($sub)->whereIn($sub['foreign_key'], $ids)->pluck($sub['source']['key'])->all());
         }
         DB::table($detail['source']['table'])->whereIn($detail['source']['key'], $ids)->delete();
     }
@@ -1179,7 +1217,9 @@ class MetaDataController extends Controller
             }
             $s = $detail['source'];
             $fk = $detail['foreign_key'];
-            $existing = DB::table($s['table'])->where($fk, $id)->pluck($s['key'])->map(fn ($k) => (int) $k)->all();
+            // Only this detail's lines (json_config.where): another detail may keep its lines in the same table.
+            $existing = self::detailLines($detail)->where($fk, $id)->pluck($s['key'])->map(fn ($k) => (int) $k)->all();
+            $fixed = array_filter($detail['where'], fn ($v) => $v !== null && $v !== '!null');
             $kept = [];
             $subFields = array_flip(array_column($detail['details'], 'field'));
 
@@ -1189,6 +1229,7 @@ class MetaDataController extends Controller
                 unset($line[$s['key']]);
                 $subLines = array_intersect_key($line, $subFields);
                 $line = array_diff_key($line, $subFields);
+                $line = $fixed + $line;
                 $line[$fk] = $id;
 
                 if ($lineId && in_array($lineId, $existing, true)) {
@@ -1208,7 +1249,7 @@ class MetaDataController extends Controller
             $total = $detail['total_field'];
             if ($detail['amount'] && is_string($total) && in_array($total, $source['columns'], true)) {
                 $columns = $detail['amount'];
-                $sum = DB::table($s['table'])->where($fk, $id)->get($columns)
+                $sum = self::detailLines($detail)->where($fk, $id)->get($columns)
                     ->sum(fn ($l) => array_product(array_map(fn ($c) => (float) $l->$c, $columns)));
                 DB::table($source['table'])->where($source['key'], $id)->update([$total => round($sum, 2)]);
             }
