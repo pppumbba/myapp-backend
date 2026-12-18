@@ -305,7 +305,8 @@ class ExcelImport
         $id = null;
         if ($this->mode !== 'insert') {
             $keyValues = array_intersect_key($values, array_flip($this->keys));
-            $blankKey = in_array(null, $keyValues, true);
+            // A key column the file lacks counts as blank: an empty where() would match any record.
+            $blankKey = count($keyValues) < count($this->keys) || in_array(null, $keyValues, true);
             // An upsert row with no key is simply new; an update needs it.
             if ($blankKey && $this->mode === 'update') {
                 $this->error($n, null, 'The columns that find the record ('.$this->keyHeadings().') must be filled in.');
@@ -320,8 +321,8 @@ class ExcelImport
             }
         }
 
-        // The same unique value (or the same record to update) twice in one file.
-        foreach ($mapped->filter(fn (MetaParam $p) => $p->is_unique || ($this->mode !== 'insert' && in_array($p->field_path, $this->keys, true))) as $p) {
+        // The same unique value twice in one file.
+        foreach ($mapped->filter(fn (MetaParam $p) => $p->is_unique) as $p) {
             $v = $values[$p->field_path];
             if ($v === null) {
                 continue;
@@ -329,6 +330,15 @@ class ExcelImport
             $k = $p->field_path."\0".mb_strtolower((string) $v);
             if (isset($seen[$k])) {
                 $this->error($n, self::heading($p), "\"{$v}\" is also on row {$seen[$k]}.");
+                $ok = false;
+            }
+            $seen[$k] ??= $n;
+        }
+        // The same record to update twice: all key columns together (one of several keys may repeat).
+        if ($this->mode !== 'insert' && ! in_array(null, $keyValues ?? [], true) && count($keyValues ?? []) === count($this->keys)) {
+            $k = "\0key\0".mb_strtolower(implode("\0", array_map('strval', $keyValues)));
+            if (isset($seen[$k])) {
+                $this->error($n, null, $this->keyHeadings().' "'.implode(' / ', $keyValues).'" is also on row '.$seen[$k].'.');
                 $ok = false;
             }
             $seen[$k] ??= $n;

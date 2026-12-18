@@ -97,6 +97,54 @@ class ExcelTest extends TestCase
         $this->assertDatabaseHas('proc_items', ['code' => 'NEW-01', 'name' => 'Stapler', 'unit_price' => 15000, 'unit' => 'pcs']);
     }
 
+    public function test_upsert_without_its_key_column_in_the_file_adds_rows_instead_of_overwriting_one(): void
+    {
+        $import = $this->metaId('proc_items_import');
+        // No key columns left: the import falls back to the id, which the file does not have.
+        DB::table('meta_params')->where('main_meta_id', $import)->update(['is_label' => false, 'is_unique' => false]);
+        $first = DB::table('proc_items')->orderBy('id')->first();
+        $file = $this->upload(['Item code', 'Name', 'unit price'], [
+            ['NEW-02', 'Glue', 5000],
+            ['NEW-03', 'Tape', 3000],
+        ], ['string', 'string', 'decimal']);
+
+        $this->post("/api/metas/{$import}/import", ['file' => $file])
+            ->assertOk()
+            ->assertJsonPath('inserted', 2)
+            ->assertJsonPath('updated', 0);
+
+        $this->assertDatabaseHas('proc_items', ['id' => $first->id, 'code' => $first->code, 'name' => $first->name]);
+        $this->assertDatabaseHas('proc_items', ['code' => 'NEW-03', 'name' => 'Tape']);
+    }
+
+    public function test_upsert_with_two_key_columns_lets_each_repeat_but_not_both(): void
+    {
+        $import = $this->metaId('proc_items_import');
+        DB::table('meta_params')->where('main_meta_id', $import)->update(['is_label' => false, 'is_unique' => false]);
+        DB::table('meta_params')->where('main_meta_id', $import)->whereIn('field_path', ['code', 'name'])->update(['is_label' => true]);
+        $meta = Meta::find($import);
+        $meta->json_config = array_merge((array) $meta->json_config, ['key' => ['code', 'name']]);
+        $meta->save();
+
+        $file = $this->upload(['Item code', 'Name', 'unit price'], [
+            ['K-1', 'Glue', 5000],
+            ['K-1', 'Tape', 3000],
+            ['K-2', 'Glue', 4000],
+        ], ['string', 'string', 'decimal']);
+        $this->post("/api/metas/{$import}/import", ['file' => $file, 'dry_run' => true])
+            ->assertOk()
+            ->assertJsonPath('error_count', 0)
+            ->assertJsonPath('inserted', 3);
+
+        $twice = $this->upload(['Item code', 'Name', 'unit price'], [
+            ['K-1', 'Glue', 5000],
+            ['K-1', 'Glue', 3000],
+        ], ['string', 'string', 'decimal']);
+        $this->post("/api/metas/{$import}/import", ['file' => $twice, 'dry_run' => true])
+            ->assertOk()
+            ->assertJsonPath('error_count', 1);
+    }
+
     public function test_requests_import_finds_items_by_name_and_fills_defaults(): void
     {
         $item = DB::table('proc_items')->where('code', 'OF-001')->first();
