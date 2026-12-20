@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\V1\EBarimtController;
 use App\Http\Controllers\Api\V1\ExcelImportController;
 use App\Http\Controllers\Api\V1\ExcelStructureController;
 use App\Http\Controllers\Api\V1\ExchangeRatesController;
+use App\Http\Controllers\Api\V1\GeneralLedgerController;
 use App\Http\Controllers\Api\V1\GoogleAuthController;
 use App\Http\Controllers\Api\V1\GridWidgetViewController;
 use App\Http\Controllers\Api\V1\Integration\RecordController as IntegrationRecordController;
@@ -578,6 +579,10 @@ $publicRoutes = function () {
 
     // The values a form opens with, from a get meta.
     Route::get('/metas/{meta}/fill', [MetaDataController::class, 'fill']);
+    // A form's gl field: its journal line form, and the lines its get meta gives for the form's values.
+    Route::get('/gl/forms', [GeneralLedgerController::class, 'forms']);
+    Route::get('/metas/{meta}/gl/{param}', [GeneralLedgerController::class, 'show']);
+    Route::post('/metas/{meta}/gl/{param}/lines', [GeneralLedgerController::class, 'lines']);
     // Form scripts' run(code, params, field): a get, form or stage query by code (ScriptRunController).
     Route::post('/run', [ScriptRunController::class, 'run']);
     // fill(code, filter, detail, map): a grid's rows by code; getConfig(code): the config tables.

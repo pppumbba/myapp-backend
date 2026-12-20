@@ -239,7 +239,7 @@ class ExternalService
     private static function params(Meta $meta): Collection
     {
         return MetaParam::where('main_meta_id', $meta->id)->orderBy('order_number')->get()
-            ->reject(fn (MetaParam $p) => in_array($p->data_type, ['detail', 'subgrid', 'tabs', 'singlefile', 'multifile', 'document'], true))
+            ->reject(fn (MetaParam $p) => in_array($p->data_type, ['detail', 'subgrid', 'tabs', 'singlefile', 'multifile', 'document', 'gl'], true))
             ->values();
     }
 

@@ -99,7 +99,7 @@ class Consolidate
             && in_array($p->field_path, $columns, true)
             && ! in_array($p->field_path, $skip, true)
             && Formula::of($p) === null
-            && ! in_array($p->data_type, ['detail', 'subgrid', 'singlefile', 'multifile', 'document', 'signature'], true))->values();
+            && ! in_array($p->data_type, ['detail', 'subgrid', 'singlefile', 'multifile', 'document', 'signature', 'gl'], true))->values();
     }
 
     private static function usesAny(Collection $fields, array $rows): bool

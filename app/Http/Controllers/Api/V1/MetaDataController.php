@@ -18,6 +18,7 @@ use App\Support\Documents;
 use App\Support\ExternalService;
 use App\Support\FilterLookups;
 use App\Support\Formula;
+use App\Support\GeneralLedger;
 use App\Support\GridReuse;
 use App\Support\MetaSettings;
 use App\Support\NamedSql;
@@ -65,7 +66,7 @@ class MetaDataController extends Controller
     private ?int $copyOf = null;
 
     /** Field types a default value never fills: their values are files, lines or drawn. */
-    private const NO_DEFAULT_TYPES = ['detail', 'subgrid', 'signature', 'document', 'singlefile', 'multifile'];
+    private const NO_DEFAULT_TYPES = ['detail', 'subgrid', 'signature', 'document', 'singlefile', 'multifile', 'gl'];
 
     public const BLOCKED_TABLES = [
         'users', 'password_reset_tokens', 'sessions', 'personal_access_tokens',
@@ -661,7 +662,7 @@ class MetaDataController extends Controller
 
         abort_if(! $row, 404, 'Record not found.');
 
-        return response()->json($this->withFiles($meta, [$this->withDetails($row, $this->details($meta), $id)], $source['key'])[0]);
+        return response()->json($this->withFiles($meta, [GeneralLedger::attach($meta, $source['table'], $this->withDetails($row, $this->details($meta), $id), $id)], $source['key'])[0]);
     }
 
     /**
@@ -715,10 +716,11 @@ class MetaDataController extends Controller
         [$data, $lines] = $this->validated($request, $source, $details, null, ! $merges);
         [$data, $lines] = Formula::apply($source['params'], $source['columns'], $all, $data, $lines);
         $files = Contents::validated($meta, $source['table'], $request->all(), $request->user(), null, $this->copyOf);
+        $journal = GeneralLedger::validated($meta, $request->all());
         $data += $this->timestamps($source['table'], true);
 
         // The forms of its process flow save in the same transaction: one refusing undoes all.
-        [$id, $ran] = RecordLog::saving(fn () => $this->write(fn () => DB::transaction(function () use ($source, $details, $all, $data, $lines, $files, $meta, $request, $typedId) {
+        [$id, $ran] = RecordLog::saving(fn () => $this->write(fn () => DB::transaction(function () use ($source, $details, $all, $data, $lines, $files, $journal, $meta, $request, $typedId) {
             $data = Autonumber::fill($source['table'], $source['params'], $data);
             if ($typedId !== null) {
                 DB::table($source['table'])->insert([$source['key'] => $typedId] + $data);
@@ -728,6 +730,7 @@ class MetaDataController extends Controller
             }
             $this->saveLines($source, $details, $lines, $id, $request->user());
             Contents::sync($meta, $source['table'], (int) $id, $files);
+            GeneralLedger::sync($meta, $source['table'], (int) $id, $journal);
             if (RecordLog::enabled($meta)) {
                 RecordLog::write($meta, $source['table'], (int) $id, 'created', null, $this->tree($source, $all, (int) $id), $all, $request->user());
             }
@@ -741,7 +744,7 @@ class MetaDataController extends Controller
         });
         Documents::keepFor($meta, $source['table'], (int) $id, $request->user());
 
-        $row = $this->withFiles($meta, [$this->withDetails($this->find($source, $id), $all, $id)], $source['key'])[0];
+        $row = $this->withFiles($meta, [GeneralLedger::attach($meta, $source['table'], $this->withDetails($this->find($source, $id), $all, $id), (int) $id)], $source['key'])[0];
         if ($ran) {
             $row->_processes = $ran;
         }
@@ -849,14 +852,16 @@ class MetaDataController extends Controller
         [$data, $lines] = $this->validated($request, $source, $details, $id, ! $merges);
         [$data, $lines] = Formula::apply($source['params'], $source['columns'], $all, $data, $lines, $before, $id);
         $files = Contents::validated($meta, $source['table'], $request->all(), $request->user(), $id, $this->copyOf);
+        $journal = GeneralLedger::validated($meta, $request->all());
         $data += $this->timestamps($source['table'], false);
 
         $logged = RecordLog::enabled($meta) ? $this->tree($source, $all, $id) : null;
-        RecordLog::saving(fn () => $this->write(fn () => DB::transaction(function () use ($source, $details, $all, $data, $lines, $files, $id, $meta, $logged, $request, $before) {
+        RecordLog::saving(fn () => $this->write(fn () => DB::transaction(function () use ($source, $details, $all, $data, $lines, $files, $journal, $id, $meta, $logged, $request, $before) {
             $data = Autonumber::fillMissing($source['table'], $source['params'], $data, $before);
             DB::table($source['table'])->where($source['key'], $id)->update($data);
             $this->saveLines($source, $details, $lines, $id, $request->user());
             Contents::sync($meta, $source['table'], $id, $files);
+            GeneralLedger::sync($meta, $source['table'], $id, $journal);
             if ($logged !== null) {
                 RecordLog::write($meta, $source['table'], $id, 'updated', $logged, $this->tree($source, $all, $id), $all, $request->user());
             }
@@ -865,10 +870,10 @@ class MetaDataController extends Controller
         Webhooks::recordChanged($source['table'], 'updated', $id, $before);
         Documents::keepFor($meta, $source['table'], $id, $request->user());
 
-        return response()->json($this->withFiles($meta, [$this->withDetails($this->find($source, $id), $all, $id)], $source['key'])[0]);
+        return response()->json($this->withFiles($meta, [GeneralLedger::attach($meta, $source['table'], $this->withDetails($this->find($source, $id), $all, $id), $id)], $source['key'])[0]);
     }
 
-    /** DELETE /metas/{meta}/data/{id}. Its detail lines go with it. */
+    /** DELETE /metas/{meta}/data/{id}. Its detail lines go with it, and its journal entry when the form has a gl field. */
     public function destroy(Request $request, Meta $meta, string $id): JsonResponse
     {
         Access::require($request->user(), $meta, 'delete');
@@ -892,6 +897,7 @@ class MetaDataController extends Controller
             $deleted = DB::table($source['table'])->where($source['key'], $id)->delete();
             if ($deleted) {
                 Contents::forget($source['table'], $id);
+                GeneralLedger::forget($meta, $source['table'], $id);
             }
             if ($deleted && $logged !== null) {
                 RecordLog::write($meta, $source['table'], $id, 'deleted', $logged, null, $details, $request->user());
@@ -1314,7 +1320,7 @@ class MetaDataController extends Controller
         if ($sql !== '' && ! $forWrite) {
             // Only plain names can be columns: they end up in WHERE and ORDER BY of the outer query.
             $params = $own
-                ->filter(fn (MetaParam $p) => ! in_array($p->data_type, ['detail', 'subgrid', 'singlefile', 'multifile', 'document'], true) && preg_match('/^[A-Za-z_]\w*$/', $p->field_path))
+                ->filter(fn (MetaParam $p) => ! in_array($p->data_type, ['detail', 'subgrid', 'singlefile', 'multifile', 'document', 'gl'], true) && preg_match('/^[A-Za-z_]\w*$/', $p->field_path))
                 ->values();
             $key = $params->firstWhere('is_primary', true)?->field_path ?? 'id';
 

@@ -43,7 +43,7 @@ class Formula
     {
         $formula = trim((string) $param->expression_string);
 
-        return $formula === '' || in_array($param->data_type, ['detail', 'subgrid', 'singlefile', 'multifile', 'document', 'signature'], true) ? null : $formula;
+        return $formula === '' || in_array($param->data_type, ['detail', 'subgrid', 'singlefile', 'multifile', 'document', 'signature', 'gl'], true) ? null : $formula;
     }
 
     /**

@@ -737,5 +737,18 @@
     "That Canva sign-in expired. Press Connect to Canva again.": "Тэр Canva нэвтрэлтийн хугацаа дууссан. Canva-д холбох товчийг дахин дарна уу.",
     "Canva sign-in was cancelled: :reason": "Canva нэвтрэлт цуцлагдлаа: :reason",
     "That Canva connection was removed.": "Тэр Canva холболт устгагдсан байна.",
-    ":number is a :other number; :operator delivers only to its own.": ":number нь :other-ын дугаар; :operator зөвхөн өөрийн дугаарууд руу хүргэнэ."
+    ":number is a :other number; :operator delivers only to its own.": ":number нь :other-ын дугаар; :operator зөвхөн өөрийн дугаарууд руу хүргэнэ.",
+    "A form can have only one general ledger field.": "Маягт зөвхөн нэг журналын талбартай байж болно.",
+    "There is no journal form (a form on gl_book with lines on gl_book_dtl) yet.": "Журналын маягт (gl_book дээрх, мөр нь gl_book_dtl дээр) алга байна.",
+    "The general ledger field needs a get meta.": "Журналын талбарт get мета хэрэгтэй.",
+    "The get meta gave more than :max lines.": "Get мета :max-аас олон мөр өглөө.",
+    "The journal lines must be a list.": "Журналын мөрүүд жагсаалт байх ёстой.",
+    "Each journal line must be an object.": "Журналын мөр бүр объект байх ёстой.",
+    "Debit and credit must be numbers of zero or more.": "Дебет, кредит тэгээс багагүй тоо байна.",
+    "Line :n: enter either a debit or a credit.": ":n-р мөр: дебет эсвэл кредитийн аль нэгийг оруулна уу.",
+    "Line :n: pick an account.": ":n-р мөр: данс сонгоно уу.",
+    "Line :n: the account does not exist.": ":n-р мөр: данс олдсонгүй.",
+    "Sub number :sub: debit and credit differ by :diff.": "Дэд дугаар :sub: дебет, кредит :diff-аар зөрж байна.",
+    "The general ledger tables (objects, fin_account, gl_book, gl_book_dtl) are missing.": "Ерөнхий дэвтрийн хүснэгтүүд (objects, fin_account, gl_book, gl_book_dtl) алга байна.",
+    "You may not fill this form.": "Та энэ маягтыг бөглөх эрхгүй."
 }

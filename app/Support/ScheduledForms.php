@@ -129,7 +129,7 @@ class ScheduledForms
         $viewColumns = MetaParam::where('main_meta_id', $link->view_id)->pluck('field_path')->all();
 
         return $params
-            ->reject(fn (MetaParam $p) => $p->field_path === $key || in_array($p->data_type, ['detail', 'subgrid', 'singlefile', 'multifile', 'document'], true))
+            ->reject(fn (MetaParam $p) => $p->field_path === $key || in_array($p->data_type, ['detail', 'subgrid', 'singlefile', 'multifile', 'document', 'gl'], true))
             ->pluck('field_path')
             ->intersect($viewColumns)
             ->values()

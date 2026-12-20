@@ -196,7 +196,7 @@ class AssistantTools
             'type' => $meta->type?->code,
             'key' => $params->firstWhere('is_primary', true)?->field_path ?? 'id',
             'fields' => $params
-                ->filter(fn (MetaParam $p) => ! in_array($p->data_type, ['detail', 'subgrid', 'singlefile', 'multifile', 'document'], true))
+                ->filter(fn (MetaParam $p) => ! in_array($p->data_type, ['detail', 'subgrid', 'singlefile', 'multifile', 'document', 'gl'], true))
                 ->map(fn (MetaParam $p) => array_filter([
                     'field' => $p->field_path,
                     'label' => $p->label(),
@@ -317,7 +317,7 @@ class AssistantTools
         abort_if($changes === [], 422, 'Give at least one field to change.');
         // Its current values, so the required fields stay filled; lines are left out, so they stay.
         $current = $this->call(fn (Request $r) => app(MetaDataController::class)->show($r, $form, (string) $recordId), "/api/metas/{$form->id}/data/{$recordId}");
-        $columns = $this->paramsOf($form)->reject(fn (MetaParam $p) => in_array($p->data_type, ['detail', 'subgrid', 'singlefile', 'multifile', 'document'], true))->pluck('field_path')->all();
+        $columns = $this->paramsOf($form)->reject(fn (MetaParam $p) => in_array($p->data_type, ['detail', 'subgrid', 'singlefile', 'multifile', 'document', 'gl'], true))->pluck('field_path')->all();
         $body = array_merge(array_intersect_key(array_filter($current, fn ($v) => ! is_array($v)), array_flip($columns)), $changes);
 
         return $this->change([
