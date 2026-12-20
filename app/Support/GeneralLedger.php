@@ -72,8 +72,10 @@ class GeneralLedger
         $sql = trim((string) $get->query_string);
         abort_if($sql === '', 422, __('This get meta has no query yet.'));
 
-        $scalars = array_map(fn ($v) => is_scalar($v) || $v === null ? $v : null, $values);
-        [$sql, $bindings] = NamedSql::bind($sql, NamedSql::builtins($user) + $scalars);
+        // A detail's lines (a list) bind as JSON, for the query to read with JSON_TABLE; the field's own lines are left out.
+        $bound = array_map(fn ($v) => is_scalar($v) || $v === null ? $v : json_encode($v, JSON_UNESCAPED_UNICODE), $values);
+        unset($bound[$param->field_path]);
+        [$sql, $bindings] = NamedSql::bind($sql, NamedSql::builtins($user) + $bound);
         $rows = DB::select($sql, $bindings);
         abort_if(count($rows) > self::MAX_LINES, 422, __('The get meta gave more than :max lines.', ['max' => self::MAX_LINES]));
 
