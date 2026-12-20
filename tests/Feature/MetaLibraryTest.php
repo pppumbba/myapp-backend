@@ -53,6 +53,32 @@ class MetaLibraryTest extends TestCase
         $this->getJson('/api/metas/library')->assertJsonCount(0, 'starred');
     }
 
+    public function test_frequently_used_lists_the_apps_opened_most(): void
+    {
+        $appType = MetaType::firstOrCreate(['code' => 'app'], ['name' => 'App']);
+        $often = Meta::create(['code' => 'often_app', 'name' => 'Often', 'type_id' => $appType->id, 'created_by' => $this->admin->id]);
+        $once = Meta::create(['code' => 'once_app', 'name' => 'Once', 'type_id' => $appType->id, 'created_by' => $this->admin->id]);
+        Sanctum::actingAs($this->admin);
+
+        $this->postJson("/api/metas/{$once->id}/viewed", ['open' => true])->assertNoContent();
+        foreach (range(1, 3) as $i) {
+            $this->postJson("/api/metas/{$often->id}/viewed", ['open' => true])->assertNoContent();
+        }
+        // The builder page and a grid move Recent only: not counted, not an app.
+        $this->postJson("/api/metas/{$once->id}/viewed")->assertNoContent();
+        $this->postJson("/api/metas/{$this->grid->id}/viewed", ['open' => true])->assertNoContent();
+
+        $this->getJson('/api/apps/frequent')->assertOk()->assertJsonCount(2)
+            ->assertJsonPath('0.meta_id', $often->id)->assertJsonPath('0.count', 3)
+            ->assertJsonPath('1.meta_id', $once->id)->assertJsonPath('1.count', 1);
+
+        // Someone who may not open the apps gets none of them, even after an opening is noted.
+        $plain = User::factory()->create();
+        Sanctum::actingAs($plain);
+        $this->postJson("/api/metas/{$often->id}/viewed", ['open' => true])->assertNoContent();
+        $this->getJson('/api/apps/frequent')->assertOk()->assertJsonCount(0);
+    }
+
     public function test_a_builder_cannot_star_a_meta_they_cannot_see(): void
     {
         Sanctum::actingAs($this->builder());

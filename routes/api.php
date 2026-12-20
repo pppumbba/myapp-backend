@@ -149,6 +149,7 @@ Route::middleware(['auth:sanctum', 'customer'])->group(function () {
     Route::put('/metas/{meta}/star', [MetaLibraryController::class, 'star']);
     Route::delete('/metas/{meta}/star', [MetaLibraryController::class, 'unstar']);
     Route::post('/metas/{meta}/viewed', [MetaLibraryController::class, 'viewed']);
+    Route::get('/apps/frequent', [MetaLibraryController::class, 'frequent']);
     Route::get('/metas/{meta}/shares', [MetaLibraryController::class, 'shares']);
     Route::put('/metas/{meta}/shares', [MetaLibraryController::class, 'share']);
 

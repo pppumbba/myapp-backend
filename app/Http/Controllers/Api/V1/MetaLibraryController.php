@@ -24,6 +24,9 @@ class MetaLibraryController extends Controller
     /** How many metas Recent keeps per person. */
     private const RECENT = 50;
 
+    /** How many apps Frequently used shows on the home page. */
+    private const FREQUENT = 6;
+
     /**
      * GET /metas/library: the user's starred, recent and shared metas, newest first, as ids with
      * when (and who shared). Only metas the user may still view.
@@ -49,6 +52,22 @@ class MetaLibraryController extends Controller
         ]);
     }
 
+    /**
+     * GET /apps/frequent: the apps the user opens most (open at least once, may still view),
+     * most opened first, then the latest.
+     *
+     * @return JsonResponse list<{meta_id, count, at}>
+     */
+    public function frequent(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $apps = Access::viewable(Meta::query()->whereHas('type', fn ($q) => $q->where('code', 'app'))->where('is_active', true), $user)->select('id');
+        $rows = DB::table('meta_views')->where('user_id', $user->id)->where('open_count', '>', 0)->whereIn('meta_id', $apps)
+            ->orderByDesc('open_count')->orderByDesc('viewed_at')->limit(self::FREQUENT)->get();
+
+        return response()->json($rows->map(fn (object $row) => ['meta_id' => $row->meta_id, 'count' => (int) $row->open_count, 'at' => $this->iso($row->viewed_at)])->values());
+    }
+
     /** PUT /metas/{meta}/star */
     public function star(Request $request, Meta $meta): Response
     {
@@ -67,14 +86,23 @@ class MetaLibraryController extends Controller
         return response()->noContent();
     }
 
-    /** POST /metas/{meta}/viewed: the meta was opened; Recent keeps the newest 50. */
+    /**
+     * POST /metas/{meta}/viewed {open?: bool}: the meta was opened; Recent keeps the newest 50.
+     * open: opened as its users see it (/app/...), counted for Frequently used apps, for anyone;
+     * without it (the builder page) only builders' Recent moves.
+     */
     public function viewed(Request $request, Meta $meta): Response
     {
         $user = $request->user();
-        if (! $user->isBuilder()) {
+        $open = $request->boolean('open');
+        if (! $open && ! $user->isBuilder()) {
             return response()->noContent();
         }
-        DB::table('meta_views')->upsert([['user_id' => $user->id, 'meta_id' => $meta->id, 'viewed_at' => now()]], ['user_id', 'meta_id'], ['viewed_at']);
+        $changes = ['viewed_at' => now()] + ($open ? ['open_count' => DB::raw('open_count + 1')] : []);
+        $seen = DB::table('meta_views')->where('user_id', $user->id)->where('meta_id', $meta->id)->update($changes);
+        if (! $seen) {
+            DB::table('meta_views')->insertOrIgnore(['user_id' => $user->id, 'meta_id' => $meta->id, 'viewed_at' => now(), 'open_count' => $open ? 1 : 0]);
+        }
         $keep = DB::table('meta_views')->where('user_id', $user->id)->orderByDesc('viewed_at')->limit(self::RECENT)->pluck('meta_id');
         DB::table('meta_views')->where('user_id', $user->id)->whereNotIn('meta_id', $keep)->delete();
 
